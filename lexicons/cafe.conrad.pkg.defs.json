@@ -12,22 +12,18 @@
           "maxLength": 8192
         },
         "integrity": {
-          "type": "ref",
-          "ref": "#integrity"
-        }
-      }
-    },
-    "integrity": {
-      "type": "object",
-      "required": ["algorithm", "digest"],
-      "properties": {
-        "algorithm": {
-          "type": "string",
-          "maxLength": 64
-        },
-        "digest": {
-          "type": "string",
-          "maxLength": 512
+          "type": "object",
+          "required": ["algorithm", "digest"],
+          "properties": {
+            "algorithm": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "digest": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
         }
       }
     },

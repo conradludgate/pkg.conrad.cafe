@@ -14,23 +14,19 @@
           "type": "array",
           "maxLength": 64,
           "items": {
-            "type": "ref",
-            "ref": "#metadata"
+            "type": "object",
+            "required": ["key", "value"],
+            "properties": {
+              "key": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 1024
+              }
+            }
           }
-        }
-      }
-    },
-    "metadata": {
-      "type": "object",
-      "required": ["key", "value"],
-      "properties": {
-        "key": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "value": {
-          "type": "string",
-          "maxLength": 1024
         }
       }
     }
