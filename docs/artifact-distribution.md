@@ -1,0 +1,159 @@
+# Artifact distribution
+
+`pkg.conrad.cafe` stores package and vetting metadata in AT Protocol records. It does not host source archives or build artifacts in the AppView.
+
+The intended split is:
+
+```text
+AT Protocol
+  package identity, releases, build metadata, audits, and trust
+
+OCI registry or content-addressed mirror
+  source archives, build recipes, and related artifacts
+
+digest
+  stable identity connecting metadata to bytes
+```
+
+## OCI as the default transport
+
+An OCI registry can store arbitrary artifacts, not only container images. A source release can be represented by an OCI manifest with one or more blobs:
+
+```text
+tokio@1.48.0
+└── source.tar.zst
+```
+
+The release metadata should identify the artifact by its digest, size, and media type. A registry locator is only a way to retrieve it:
+
+```json
+{
+  "kind": "oci",
+  "registry": "ghcr.io",
+  "repository": "conradludgate/pkg/tokio",
+  "digest": "sha256:...",
+  "size": 123456,
+  "mediaType": "application/vnd.pkg.conrad.cafe.source.tar+zstd"
+}
+```
+
+The digest is the artifact identity. The registry must not be part of package identity, so the same artifact can be mirrored to another OCI registry.
+
+The public metadata should use ordinary `https://` locators when it needs a retrieval URL. OCI tooling generally uses registry references such as:
+
+```text
+ghcr.io/conradludgate/pkg/tokio@sha256:...
+```
+
+`oci://` may be useful as an internal client convention, but it should not be required by the Lexicon.
+
+## Layers and referrers
+
+An artifact can contain multiple layers. A publisher-controlled release could bundle build-system data alongside the source:
+
+```text
+source artifact
+├── source.tar.zst
+├── Cargo.toml
+├── BUCK
+└── flake.nix
+```
+
+Each layer should have a media type that tells a client what it contains.
+
+For independently published data, use separate OCI artifacts as referrers:
+
+```text
+                 ┌── Cargo recipe
+                 │
+source artifact ─┼── Bazel recipe
+                 │
+                 └── SBOM or provenance
+```
+
+Each referrer has its own digest and a `subject` pointing to the source artifact digest. A registry can then answer:
+
+```text
+What artifacts refer to sha256:SOURCE?
+```
+
+This allows a third party to add a Bazel recipe, SBOM, signature, or reproducibility result without republishing the source archive. OCI 1.1 defines `subject`, `artifactType`, and the referrers API for this relationship.
+
+The initial implementation can bundle publisher-controlled recipes as layers and add referrer support later for overlays and attestations.
+
+## Optional content-addressed mirrors
+
+IPFS is a possible additional locator:
+
+```text
+ipfs://bafy...
+```
+
+The IPFS CID is content-addressed, so it can identify the same bytes as the OCI digest. However, a CID alone does not guarantee availability. The content must be pinned by the publisher, a pinning service, or another reachable node.
+
+Therefore IPFS should initially be treated as an optional mirror, not the sole storage mechanism:
+
+```json
+{
+  "digest": "sha256:...",
+  "locators": [
+    "https://registry.example/...",
+    "ipfs://bafy..."
+  ]
+}
+```
+
+Every retrieved locator must produce bytes matching the declared digest.
+
+## Lazy AppView ingestion
+
+The AppView should not download every artifact, and it may not need to fully verify every record immediately.
+
+The low-cost ingestion path is:
+
+```text
+filtered Jetstream
+        ↓
+Rust event consumer
+        ↓
+metadata index
+        ↓
+lazy PDS hydration or repository verification
+```
+
+Jetstream can filter by the package Lexicons and provides resumable, replayable JSON events. The consumer stores lightweight observations keyed by AT URI and CID. A record can be hydrated or strongly verified when:
+
+- a client requests it;
+- it participates in a vetting proof;
+- it is referenced by another record;
+- a publisher enters an actively monitored set.
+
+Jetstream observations must not automatically satisfy a trust decision. Vetting proofs should use records that have been validated against the authoritative repository state.
+
+This creates two useful statuses:
+
+```text
+observed
+  seen on the filtered event stream
+
+verified
+  checked against the repository and Lexicon rules
+```
+
+Audit and trust records should be verified before they contribute to `checkVetting`. Release records may optionally be archived on first observation if we want historical publication semantics.
+
+## Design principle
+
+The AppView is a metadata and verification index, not a package CDN:
+
+```text
+AppView:
+  What is this package?
+  Which release and digest does it identify?
+  Which build recipes exist?
+  Who has audited it?
+  Can I verify the proof?
+
+Registry or mirror:
+  Give me the bytes for this digest.
+```
