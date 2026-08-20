@@ -1,0 +1,50 @@
+{
+  "lexicon": 1,
+  "id": "pkg.conrad.cafe.release",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["package", "version", "source", "createdAt"],
+        "properties": {
+          "package": {
+            "type": "string",
+            "format": "at-uri",
+            "maxLength": 2048
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 256,
+            "maxGraphemes": 256
+          },
+          "source": {
+            "type": "ref",
+            "ref": "pkg.conrad.cafe.defs#artifact"
+          },
+          "dependencies": {
+            "type": "array",
+            "maxLength": 512,
+            "items": {
+              "type": "ref",
+              "ref": "pkg.conrad.cafe.defs#dependency"
+            }
+          },
+          "builds": {
+            "type": "array",
+            "maxLength": 64,
+            "items": {
+              "type": "ref",
+              "ref": "pkg.conrad.cafe.defs#build"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "lexicon": 1,
+  "id": "pkg.conrad.cafe.defs",
+  "defs": {
+    "artifact": {
+      "type": "object",
+      "required": ["url", "integrity"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 8192
+        },
+        "integrity": {
+          "type": "ref",
+          "ref": "#integrity"
+        }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "required": ["algorithm", "digest"],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "digest": {
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "required": ["package", "requirement"],
+      "properties": {
+        "package": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "requirement": {
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "required": ["buildSystem", "root"],
+      "properties": {
+        "buildSystem": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "root": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      }
+    }
+  }
+}

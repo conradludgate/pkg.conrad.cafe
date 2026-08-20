@@ -1,0 +1,35 @@
+{
+  "lexicon": 1,
+  "id": "pkg.conrad.cafe.package",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["name", "createdAt"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "maxGraphemes": 128
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 256,
+            "maxGraphemes": 128
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2048,
+            "maxGraphemes": 512
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}
