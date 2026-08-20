@@ -1,0 +1,76 @@
+{
+  "lexicon": 1,
+  "id": "pkg.conrad.cafe.vet.defs",
+  "defs": {
+    "packageSubject": {
+      "type": "object",
+      "required": ["purl"],
+      "properties": {
+        "purl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "metadata": {
+          "type": "array",
+          "maxLength": 64,
+          "items": {
+            "type": "ref",
+            "ref": "#metadata"
+          }
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["key", "value"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      }
+    },
+    "full": {
+      "type": "object",
+      "required": ["package"],
+      "properties": {
+        "package": {
+          "type": "ref",
+          "ref": "#packageSubject"
+        }
+      }
+    },
+    "delta": {
+      "type": "object",
+      "required": ["from", "to"],
+      "properties": {
+        "from": {
+          "type": "ref",
+          "ref": "#packageSubject"
+        },
+        "to": {
+          "type": "ref",
+          "ref": "#packageSubject"
+        }
+      }
+    },
+    "violation": {
+      "type": "object",
+      "required": ["package", "requirement"],
+      "properties": {
+        "package": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "requirement": {
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "lexicon": 1,
+  "id": "pkg.conrad.cafe.vet.criterion",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["name", "description", "createdAt"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 256,
+            "maxGraphemes": 128
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4096,
+            "maxGraphemes": 1024
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

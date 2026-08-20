@@ -5,6 +5,7 @@ const root = path.resolve(new URL("..", import.meta.url).pathname);
 const lexiconDir = path.join(root, "lexicons");
 const files = fs.readdirSync(lexiconDir).filter((file) => file.endsWith(".json"));
 const lexicons = new Map();
+const externalRefs = new Set(["com.atproto.repo.strongRef"]);
 
 for (const file of files) {
   const fullPath = path.join(lexiconDir, file);
@@ -25,12 +26,20 @@ for (const [id, lexicon] of lexicons) {
       if (value?.type === "ref" && typeof value.ref === "string" && !value.ref.startsWith("#")) {
         refs.push({ from: `${id}#${defName}`, ref: value.ref });
       }
+      if (value?.type === "union" && Array.isArray(value.refs)) {
+        for (const ref of value.refs) {
+          if (typeof ref === "string" && !ref.startsWith("#")) {
+            refs.push({ from: `${id}#${defName}`, ref });
+          }
+        }
+      }
     });
   }
 }
 
 for (const { from, ref } of refs) {
   const [targetId, targetDef] = ref.split("#");
+  if (externalRefs.has(ref)) continue;
   if (!lexicons.has(targetId) || !lexicons.get(targetId).defs[targetDef]) {
     throw new Error(`${from}: unresolved reference ${ref}`);
   }
