@@ -33,44 +33,6 @@
           "maxLength": 1024
         }
       }
-    },
-    "full": {
-      "type": "object",
-      "required": ["package"],
-      "properties": {
-        "package": {
-          "type": "ref",
-          "ref": "#packageSubject"
-        }
-      }
-    },
-    "delta": {
-      "type": "object",
-      "required": ["from", "to"],
-      "properties": {
-        "from": {
-          "type": "ref",
-          "ref": "#packageSubject"
-        },
-        "to": {
-          "type": "ref",
-          "ref": "#packageSubject"
-        }
-      }
-    },
-    "violation": {
-      "type": "object",
-      "required": ["package", "requirement"],
-      "properties": {
-        "package": {
-          "type": "string",
-          "maxLength": 1024
-        },
-        "requirement": {
-          "type": "string",
-          "maxLength": 512
-        }
-      }
     }
   }
 }

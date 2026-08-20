@@ -12,9 +12,9 @@
           "subject": {
             "type": "union",
             "refs": [
-              "cafe.conrad.pkg.vetDefs#full",
-              "cafe.conrad.pkg.vetDefs#delta",
-              "cafe.conrad.pkg.vetDefs#violation"
+              "#full",
+              "#delta",
+              "#violation"
             ]
           },
           "criteria": {
@@ -34,6 +34,44 @@
             "type": "string",
             "format": "datetime"
           }
+        }
+      }
+    },
+    "full": {
+      "type": "object",
+      "required": ["package"],
+      "properties": {
+        "package": {
+          "type": "ref",
+          "ref": "cafe.conrad.pkg.vetDefs#packageSubject"
+        }
+      }
+    },
+    "delta": {
+      "type": "object",
+      "required": ["from", "to"],
+      "properties": {
+        "from": {
+          "type": "ref",
+          "ref": "cafe.conrad.pkg.vetDefs#packageSubject"
+        },
+        "to": {
+          "type": "ref",
+          "ref": "cafe.conrad.pkg.vetDefs#packageSubject"
+        }
+      }
+    },
+    "violation": {
+      "type": "object",
+      "required": ["package", "requirement"],
+      "properties": {
+        "package": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "requirement": {
+          "type": "string",
+          "maxLength": 512
         }
       }
     }
