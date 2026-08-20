@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "pkg.conrad.cafe.defs",
+  "id": "cafe.conrad.pkg.defs",
   "defs": {
     "artifact": {
       "type": "object",

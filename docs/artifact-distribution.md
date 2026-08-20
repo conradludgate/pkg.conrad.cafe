@@ -1,6 +1,6 @@
 # Artifact distribution
 
-`pkg.conrad.cafe` stores package and vetting metadata in AT Protocol records. It does not host source archives or build artifacts in the AppView.
+`cafe.conrad.pkg` stores package and vetting metadata in AT Protocol records. It does not host source archives or build artifacts in the AppView.
 
 The intended split is:
 
@@ -33,7 +33,7 @@ The release metadata should identify the artifact by its digest, size, and media
   "repository": "conradludgate/pkg/tokio",
   "digest": "sha256:...",
   "size": 123456,
-  "mediaType": "application/vnd.pkg.conrad.cafe.source.tar+zstd"
+  "mediaType": "application/vnd.cafe.conrad.pkg.source.tar+zstd"
 }
 ```
 

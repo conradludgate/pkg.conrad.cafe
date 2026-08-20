@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "pkg.conrad.cafe.vet.trust",
+  "id": "cafe.conrad.pkg.audit",
   "defs": {
     "main": {
       "type": "record",
@@ -10,9 +10,12 @@
         "required": ["subject", "criteria", "createdAt"],
         "properties": {
           "subject": {
-            "type": "string",
-            "format": "did",
-            "maxLength": 2048
+            "type": "union",
+            "refs": [
+              "cafe.conrad.pkg.vetDefs#full",
+              "cafe.conrad.pkg.vetDefs#delta",
+              "cafe.conrad.pkg.vetDefs#violation"
+            ]
           },
           "criteria": {
             "type": "array",
@@ -21,6 +24,11 @@
               "type": "ref",
               "ref": "com.atproto.repo.strongRef"
             }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4096,
+            "maxGraphemes": 1024
           },
           "createdAt": {
             "type": "string",

@@ -1,4 +1,4 @@
-# pkg.conrad.cafe
+# cafe.conrad.pkg
 
 Package metadata and vetting records for AT Protocol.
 
@@ -6,13 +6,13 @@ Package metadata and vetting records for AT Protocol.
 
 The initial Lexicon family lives in [`lexicons/`](./lexicons):
 
-- `pkg.conrad.cafe.package` — mutable package identity and display metadata.
-- `pkg.conrad.cafe.release` — a published version and its source artifact.
-- `pkg.conrad.cafe.defs` — shared definitions for artifacts, dependencies, and build recipes.
-- `pkg.conrad.cafe.vet.criterion` — a reusable definition of what an audit checks.
-- `pkg.conrad.cafe.vet.audit` — a signed full, delta, or violation attestation.
-- `pkg.conrad.cafe.vet.trust` — which auditor DIDs a repository accepts for criteria.
-- `pkg.conrad.cafe.vet.defs` — shared package-subject and audit-kind definitions.
+- `cafe.conrad.pkg.package` — mutable package identity and display metadata.
+- `cafe.conrad.pkg.release` — a published version and its source artifact.
+- `cafe.conrad.pkg.defs` — shared definitions for artifacts, dependencies, and build recipes.
+- `cafe.conrad.pkg.criterion` — a reusable definition of what an audit checks.
+- `cafe.conrad.pkg.audit` — a signed full, delta, or violation attestation.
+- `cafe.conrad.pkg.trust` — which auditor DIDs a repository accepts for criteria.
+- `cafe.conrad.pkg.vetDefs` — shared package-subject and audit-kind definitions.
 
 The artifact distribution model is documented in [`docs/artifact-distribution.md`](./docs/artifact-distribution.md). The AppView is intended to index metadata and verification state, while OCI registries and optional content-addressed mirrors store the bytes.
 

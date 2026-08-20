@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "pkg.conrad.cafe.vet.defs",
+  "id": "cafe.conrad.pkg.vetDefs",
   "defs": {
     "packageSubject": {
       "type": "object",

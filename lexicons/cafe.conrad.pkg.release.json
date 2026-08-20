@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "pkg.conrad.cafe.release",
+  "id": "cafe.conrad.pkg.release",
   "defs": {
     "main": {
       "type": "record",
@@ -21,14 +21,14 @@
           },
           "source": {
             "type": "ref",
-            "ref": "pkg.conrad.cafe.defs#artifact"
+            "ref": "cafe.conrad.pkg.defs#artifact"
           },
           "dependencies": {
             "type": "array",
             "maxLength": 512,
             "items": {
               "type": "ref",
-              "ref": "pkg.conrad.cafe.defs#dependency"
+              "ref": "cafe.conrad.pkg.defs#dependency"
             }
           },
           "builds": {
@@ -36,7 +36,7 @@
             "maxLength": 64,
             "items": {
               "type": "ref",
-              "ref": "pkg.conrad.cafe.defs#build"
+              "ref": "cafe.conrad.pkg.defs#build"
             }
           },
           "createdAt": {
