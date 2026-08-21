@@ -4,6 +4,8 @@ The `cafe.conrad.pkg` Lexicons describe package metadata and attestations. They 
 
 The repository containing a record is the author of that record. A package publisher therefore publishes package and release records from its own AT Protocol repository, while an auditor publishes audits from its own repository.
 
+Canonical package and release identity will use PURLs in the next schema revision. Native identities use the `pkg.conrad.cafe` PURL type with a publisher namespace derived from either `did:plc` or `did:web`. See [Package identity](./package-identity.md) for the encoding and the distinction between subject identity, record location, and exact proof references.
+
 ## Lexicon family
 
 ```text

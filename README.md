@@ -19,9 +19,11 @@ The artifact distribution model is documented in [`docs/artifact-distribution.md
 
 The record shapes and example objects are documented in [`docs/lexicon-model.md`](./docs/lexicon-model.md).
 
+The canonical package identity and PURL namespace design is documented in [`docs/package-identity.md`](./docs/package-identity.md). Native package identities use the custom `pkg.conrad.cafe` PURL type and retain the publisher's AT Protocol DID method, including both `did:plc` and `did:web` publishers.
+
 Labels follow the AT Protocol labeler model rather than a separate package-owned label record. Publishers can issue labels for their own packages, and independent services can issue labels for the same subjects. Clients decide which labeler DIDs they trust; publisher and third-party labels use the same issuer model.
 
-The repository DID is the package owner and auditor identity. Package records use the package name as their record key; release, audit, and trust records use TIDs. Releases reference package records by AT URI and dependencies by PURL-like strings so external ecosystems can participate. Audits use AT Protocol strong references for criteria, allowing clients to verify the exact criterion record used.
+The repository DID is the package owner and auditor identity. Package records use the package name as their record key; release, audit, and trust records use TIDs. The next schema revision will use canonical PURLs for package and release identity while retaining AT URIs and CIDs as record locations and cryptographic proof coordinates. Audits use AT Protocol strong references for criteria, allowing clients to verify the exact criterion record used.
 
 ## Validation
 
