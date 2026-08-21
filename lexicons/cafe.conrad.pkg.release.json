@@ -31,14 +31,6 @@
               "ref": "cafe.conrad.pkg.defs#dependency"
             }
           },
-          "builds": {
-            "type": "array",
-            "maxLength": 64,
-            "items": {
-              "type": "ref",
-              "ref": "cafe.conrad.pkg.defs#build"
-            }
-          },
           "createdAt": {
             "type": "string",
             "format": "datetime"

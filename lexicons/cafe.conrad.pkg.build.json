@@ -1,0 +1,36 @@
+{
+  "lexicon": 1,
+  "id": "cafe.conrad.pkg.build",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["release", "buildSystem", "root", "createdAt"],
+        "properties": {
+          "release": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef"
+          },
+          "buildSystem": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "root": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "recipe": {
+            "type": "ref",
+            "ref": "cafe.conrad.pkg.defs#artifact"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

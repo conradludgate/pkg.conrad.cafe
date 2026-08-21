@@ -9,7 +9,8 @@ The repository containing a record is the author of that record. A package publi
 ```text
 cafe.conrad.pkg.package    package identity and display metadata
 cafe.conrad.pkg.release    versioned release metadata
-cafe.conrad.pkg.defs       shared artifact, dependency, and build objects
+cafe.conrad.pkg.build      independently published build recipe
+cafe.conrad.pkg.defs       shared artifact and dependency objects
 cafe.conrad.pkg.criterion  reusable audit criterion
 cafe.conrad.pkg.audit      full, delta, and violation audits
 cafe.conrad.pkg.trust      trust in another auditor DID
@@ -68,16 +69,6 @@ Example:
       "requirement": ">=1,<2"
     }
   ],
-  "builds": [
-    {
-      "buildSystem": "cargo",
-      "root": "."
-    },
-    {
-      "buildSystem": "bazel",
-      "root": "build"
-    }
-  ],
   "createdAt": "2026-08-21T10:05:00.000Z"
 }
 ```
@@ -86,7 +77,7 @@ The source artifact is addressed by its digest, not by the registry hostname. Th
 
 Dependencies use PURL-like strings. The Lexicon intentionally does not try to define every ecosystem's package naming or version requirement language. An ecosystem adapter interprets values such as Cargo requirements, npm ranges, Go module versions, or Maven ranges.
 
-`builds` advertises alternative ways to realize the release. The release dependency graph is separate from build-system-specific recipe details. A future recipe-overlay model can attach richer build data without changing the release's package identity.
+Build recipes are separate records. This keeps the release identity independent from build-system support and allows publisher-provided or third-party recipes to be added later without editing the release record.
 
 ## Shared package definitions
 
@@ -113,16 +104,33 @@ Dependencies use PURL-like strings. The Lexicon intentionally does not try to de
 }
 ```
 
-### Build
+## Build records
+
+`cafe.conrad.pkg.build` describes one way to build an exact release. It is a separate TID-keyed record, so a package can have several recipes and recipe authors can publish them independently.
+
+Example:
 
 ```json
 {
+  "$type": "cafe.conrad.pkg.build",
+  "release": {
+    "uri": "at://did:plc:publisher/cafe.conrad.pkg.release/3lrecipe1",
+    "cid": "bafyreirelease..."
+  },
   "buildSystem": "cargo",
-  "root": "."
+  "root": ".",
+  "recipe": {
+    "url": "https://registry.example/v2/publisher/tokio-cargo/manifests/sha256:def456...",
+    "integrity": {
+      "algorithm": "sha256",
+      "digest": "def456..."
+    }
+  },
+  "createdAt": "2026-08-21T10:07:00.000Z"
 }
 ```
 
-The `buildSystem` field is deliberately open-ended. New build systems should not require a Lexicon change merely to be named.
+The `release` strong reference binds the recipe to one exact release record. The `buildSystem` field is deliberately open-ended; new build systems should not require a Lexicon change merely to be named.
 
 ## Criteria
 

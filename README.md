@@ -8,7 +8,8 @@ The initial Lexicon family lives in [`lexicons/`](./lexicons):
 
 - `cafe.conrad.pkg.package` — mutable package identity and display metadata.
 - `cafe.conrad.pkg.release` — a published version and its source artifact.
-- `cafe.conrad.pkg.defs` — shared definitions for artifacts, dependencies, and build recipes.
+- `cafe.conrad.pkg.build` — an independently published build recipe for an exact release.
+- `cafe.conrad.pkg.defs` — shared definitions for artifacts and dependencies.
 - `cafe.conrad.pkg.criterion` — a reusable definition of what an audit checks.
 - `cafe.conrad.pkg.audit` — a signed full, delta, or violation attestation.
 - `cafe.conrad.pkg.trust` — which auditor DIDs a repository accepts for criteria.

@@ -40,20 +40,6 @@
           "maxLength": 512
         }
       }
-    },
-    "build": {
-      "type": "object",
-      "required": ["buildSystem", "root"],
-      "properties": {
-        "buildSystem": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "root": {
-          "type": "string",
-          "maxLength": 1024
-        }
-      }
     }
   }
 }
