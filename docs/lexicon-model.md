@@ -132,6 +132,30 @@ Example:
 
 The `release` strong reference binds the recipe to one exact release record. The `buildSystem` field is deliberately open-ended; new build systems should not require a Lexicon change merely to be named.
 
+## Labels and independent assertions
+
+Labels use one issuer model regardless of who publishes them. A package publisher, an organisation, a security service, or a community project can issue a label for any package, release, or build. There is no separate publisher-label versus third-party-label schema.
+
+Conceptually, a label is an assertion from an issuer about a subject:
+
+```text
+issuer DID  ->  subject URI (and optionally CID)  ->  label value
+```
+
+For example, the following assertions may all exist for the same package:
+
+```text
+did:plc:publisher  ->  package  ->  source-git
+did:web:security   ->  package  ->  vulnerability
+did:web:community  ->  package  ->  category-networking
+```
+
+These should use the AT Protocol labeler model: labels are signed by the issuing labeler and distributed through its label service. A publisher that wants to label its own packages can operate a labeler identified by its own DID. Clients and AppViews select the labelers they want to consume; the label protocol does not declare a universal `authoritative` or `advisory` bit. Trust is application policy. One client may treat the publisher's `source-git` assertion as authoritative and another may treat it as merely informative.
+
+The standard label object is intentionally small and works well for classifications and flags. VCS links and other metadata may require a structured package-specific assertion containing fields such as the forge URL, VCS type, and revision. That is a distinction in data shape, not a distinction between publisher and third-party trust. Any such assertion still has an issuer and is evaluated according to the client's trust policy.
+
+Labels are separate from audits and trust records. A label may point a client toward a security or vetting result, but a claim such as `safeToDeploy` should continue to use the structured criterion, audit, and trust records so that clients can verify exactly what was assessed.
+
 ## Criteria
 
 `cafe.conrad.pkg.criterion` is a record defining what an audit means. Criteria are identified by their AT URI and referenced using strong references when the exact criterion version matters.
