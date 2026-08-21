@@ -81,6 +81,40 @@ This allows a third party to add a Bazel recipe, SBOM, signature, or reproducibi
 
 The initial implementation can bundle publisher-controlled recipes as layers and add referrer support later for overlays and attestations.
 
+## Provenance interoperability
+
+OCI standardizes how metadata is attached to an artifact, but it does not define the meaning of provenance. The common provenance format for this system is an in-toto Statement containing a SLSA Provenance v1 predicate:
+
+```text
+OCI referrer
+└── in-toto Statement
+    └── SLSA Provenance v1 predicate
+```
+
+The referrer should identify the exact subject digest. The provenance can then describe the source revision, build entry point, builder identity, parameters, and materials used to produce that digest.
+
+Signing and identity are separate layers. Cosign with Sigstore keyless signing, DSSE-wrapped in-toto attestations, GitHub Artifact Attestations, and GitLab/Cosign SLSA statements are all possible representations. The AppView should support a small set of known combinations rather than assume that every registry uses one envelope or signing service.
+
+Registry support is also a capability, not an assumption. OCI Distribution 1.1 defines `GET /v2/<name>/referrers/<digest>`, but registries may not expose the API or may only partially support OCI 1.1 associations. The AppView should detect this and distinguish:
+
+```text
+verified
+  a supported provenance statement and signature were verified
+
+present-but-unrecognized
+  an attached artifact exists, but its envelope or predicate is unsupported
+
+not-found
+  no usable provenance was discovered
+
+referrers-unavailable
+  the registry does not expose referrer discovery
+```
+
+The AppView is only a consumer of this evidence. It does not host the OCI registry, authorize uploads, or participate in trusted-publishing authentication. Publishers configure trusted publishing independently with their chosen registry and CI provider. The AppView resolves the release or build's registry reference, discovers attached evidence where possible, verifies it, and indexes the result.
+
+The digest remains authoritative throughout. A registry URL, tag, provenance label, or publisher claim must never replace verification that the retrieved artifact and attestation subject match the declared digest.
+
 ## Optional content-addressed mirrors
 
 IPFS is a possible additional locator:
