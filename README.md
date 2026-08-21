@@ -16,6 +16,8 @@ The initial Lexicon family lives in [`lexicons/`](./lexicons):
 
 The artifact distribution model is documented in [`docs/artifact-distribution.md`](./docs/artifact-distribution.md). The AppView is intended to index metadata and verification state, while OCI registries and optional content-addressed mirrors store the bytes.
 
+The record shapes and example objects are documented in [`docs/lexicon-model.md`](./docs/lexicon-model.md).
+
 The repository DID is the package owner and auditor identity. Package records use the package name as their record key; release, audit, and trust records use TIDs. Releases reference package records by AT URI and dependencies by PURL-like strings so external ecosystems can participate. Audits use AT Protocol strong references for criteria, allowing clients to verify the exact criterion record used.
 
 ## Validation

@@ -1,0 +1,313 @@
+# Lexicon model
+
+The `cafe.conrad.pkg` Lexicons describe package metadata and attestations. They do not contain source code, build artifacts, consumer policy, or organization membership rules.
+
+The repository containing a record is the author of that record. A package publisher therefore publishes package and release records from its own AT Protocol repository, while an auditor publishes audits from its own repository.
+
+## Lexicon family
+
+```text
+cafe.conrad.pkg.package    package identity and display metadata
+cafe.conrad.pkg.release    versioned release metadata
+cafe.conrad.pkg.defs       shared artifact, dependency, and build objects
+cafe.conrad.pkg.criterion  reusable audit criterion
+cafe.conrad.pkg.audit      full, delta, and violation audits
+cafe.conrad.pkg.trust      trust in another auditor DID
+cafe.conrad.pkg.vetDefs    shared package-subject objects for audits
+```
+
+The namespace is intentionally flat. The audit subject variants are definitions inside `cafe.conrad.pkg.audit`, because they describe the shape of an audit rather than a general-purpose vetting namespace.
+
+## Package records
+
+`cafe.conrad.pkg.package` is a mutable record describing a package. Its record key is `any`; the initial application convention is to use the package name as the key.
+
+Example:
+
+```json
+{
+  "$type": "cafe.conrad.pkg.package",
+  "name": "tokio",
+  "displayName": "Tokio",
+  "description": "An asynchronous runtime for Rust.",
+  "createdAt": "2026-08-21T10:00:00.000Z"
+}
+```
+
+The package record URI might be:
+
+```text
+at://did:plc:publisher/cafe.conrad.pkg.package/tokio
+```
+
+The `name` field is redundant with the record key when this convention is followed. It is retained so a record remains understandable when copied outside its repository context. Clients should treat a mismatch between the key and `name` as an application-level error.
+
+The package record is mutable. Display names and descriptions may change without changing the identity of a release.
+
+## Release records
+
+`cafe.conrad.pkg.release` is a record for one published version. Release records use TIDs as record keys. A release points to the package record by AT URI, rather than by a strong reference, because the package record is mutable.
+
+Example:
+
+```json
+{
+  "$type": "cafe.conrad.pkg.release",
+  "package": "at://did:plc:publisher/cafe.conrad.pkg.package/tokio",
+  "version": "1.48.0",
+  "source": {
+    "url": "https://registry.example/v2/publisher/tokio/manifests/sha256:abc123...",
+    "integrity": {
+      "algorithm": "sha256",
+      "digest": "abc123..."
+    }
+  },
+  "dependencies": [
+    {
+      "package": "pkg:cargo/bytes",
+      "requirement": ">=1,<2"
+    }
+  ],
+  "builds": [
+    {
+      "buildSystem": "cargo",
+      "root": "."
+    },
+    {
+      "buildSystem": "bazel",
+      "root": "build"
+    }
+  ],
+  "createdAt": "2026-08-21T10:05:00.000Z"
+}
+```
+
+The source artifact is addressed by its digest, not by the registry hostname. The current Lexicon represents this as a URL plus an integrity object; the artifact-distribution design describes how that can map to OCI and optional content-addressed mirrors.
+
+Dependencies use PURL-like strings. The Lexicon intentionally does not try to define every ecosystem's package naming or version requirement language. An ecosystem adapter interprets values such as Cargo requirements, npm ranges, Go module versions, or Maven ranges.
+
+`builds` advertises alternative ways to realize the release. The release dependency graph is separate from build-system-specific recipe details. A future recipe-overlay model can attach richer build data without changing the release's package identity.
+
+## Shared package definitions
+
+`cafe.conrad.pkg.defs` contains the objects used by releases.
+
+### Artifact
+
+```json
+{
+  "url": "https://registry.example/source.tar.zst",
+  "integrity": {
+    "algorithm": "sha256",
+    "digest": "abc123..."
+  }
+}
+```
+
+### Dependency
+
+```json
+{
+  "package": "pkg:cargo/bytes",
+  "requirement": ">=1,<2"
+}
+```
+
+### Build
+
+```json
+{
+  "buildSystem": "cargo",
+  "root": "."
+}
+```
+
+The `buildSystem` field is deliberately open-ended. New build systems should not require a Lexicon change merely to be named.
+
+## Criteria
+
+`cafe.conrad.pkg.criterion` is a record defining what an audit means. Criteria are identified by their AT URI and referenced using strong references when the exact criterion version matters.
+
+Example:
+
+```json
+{
+  "$type": "cafe.conrad.pkg.criterion",
+  "name": "safeToDeploy",
+  "description": "The auditor's review requirements for production deployment are satisfied.",
+  "createdAt": "2026-08-21T10:10:00.000Z"
+}
+```
+
+An example criterion URI is:
+
+```text
+at://did:plc:auditor/cafe.conrad.pkg.criterion/safeToDeploy
+```
+
+The current criterion schema is intentionally descriptive. The detailed meaning belongs to the criterion author, and clients should display the criterion description rather than infer policy from its name.
+
+## Audit records
+
+`cafe.conrad.pkg.audit` is authored by the auditor DID. It uses a TID record key and has three subject variants:
+
+```text
+full       a complete audit of a package/version
+delta      an audit of the transition from one version to another
+violation  a negative statement about a package/version range
+```
+
+The `subject` field is an open union. Because union variants are object definitions within the audit Lexicon, each subject includes a `$type` discriminator.
+
+### Full audit
+
+```json
+{
+  "$type": "cafe.conrad.pkg.audit",
+  "subject": {
+    "$type": "cafe.conrad.pkg.audit#full",
+    "package": {
+      "purl": "pkg:cargo/tokio@1.48.0",
+      "metadata": [
+        {
+          "key": "checksum",
+          "value": "sha256:abc123..."
+        }
+      ]
+    }
+  },
+  "criteria": [
+    {
+      "uri": "at://did:plc:auditor/cafe.conrad.pkg.criterion/safeToDeploy",
+      "cid": "bafyreibcriterion..."
+    }
+  ],
+  "notes": "Reviewed source, build configuration, and dependency changes.",
+  "createdAt": "2026-08-21T10:15:00.000Z"
+}
+```
+
+### Delta audit
+
+A delta audit asserts that the criterion remains satisfied across a transition.
+
+```json
+{
+  "$type": "cafe.conrad.pkg.audit",
+  "subject": {
+    "$type": "cafe.conrad.pkg.audit#delta",
+    "from": {
+      "purl": "pkg:cargo/tokio@1.47.0"
+    },
+    "to": {
+      "purl": "pkg:cargo/tokio@1.48.0"
+    }
+  },
+  "criteria": [
+    {
+      "uri": "at://did:plc:auditor/cafe.conrad.pkg.criterion/safeToDeploy",
+      "cid": "bafyreibcriterion..."
+    }
+  ],
+  "createdAt": "2026-08-21T10:20:00.000Z"
+}
+```
+
+Clients can use a full audit followed by a chain of delta audits to establish coverage for a later version.
+
+### Violation
+
+A violation describes a package and a version requirement that does not satisfy the criterion.
+
+```json
+{
+  "$type": "cafe.conrad.pkg.audit",
+  "subject": {
+    "$type": "cafe.conrad.pkg.audit#violation",
+    "package": "pkg:cargo/openssl",
+    "requirement": ">=0.9,<1.0"
+  },
+  "criteria": [
+    {
+      "uri": "at://did:plc:auditor/cafe.conrad.pkg.criterion/safeToDeploy",
+      "cid": "bafyreibcriterion..."
+    }
+  ],
+  "notes": "Versions in this range contain an unresolved security issue.",
+  "createdAt": "2026-08-21T10:25:00.000Z"
+}
+```
+
+The meaning of `requirement` is ecosystem-specific. The vetting evaluator must use the appropriate version parser rather than compare the string lexically.
+
+## Trust records
+
+`cafe.conrad.pkg.trust` is authored by the trusting repository. It says that the author accepts another auditor's attestations for one or more exact criteria.
+
+Example:
+
+```json
+{
+  "$type": "cafe.conrad.pkg.trust",
+  "subject": "did:plc:auditor",
+  "criteria": [
+    {
+      "uri": "at://did:plc:auditor/cafe.conrad.pkg.criterion/safeToDeploy",
+      "cid": "bafyreibcriterion..."
+    }
+  ],
+  "createdAt": "2026-08-21T10:30:00.000Z"
+}
+```
+
+This is a trust edge:
+
+```text
+trusting DID ──trust record──▶ auditor DID
+                                  │
+                                  └──audit──▶ package
+```
+
+Trust is criterion-specific. Trusting an auditor for `safeToDeploy` does not automatically mean trusting that auditor for another criterion.
+
+## References and verification
+
+There are two important kinds of reference:
+
+### AT URI
+
+An AT URI identifies the current record location:
+
+```text
+at://did:plc:publisher/cafe.conrad.pkg.package/tokio
+```
+
+It is appropriate when the referenced record is mutable, such as a package profile.
+
+### Strong reference
+
+A strong reference combines an AT URI and a CID:
+
+```json
+{
+  "uri": "at://did:plc:auditor/cafe.conrad.pkg.criterion/safeToDeploy",
+  "cid": "bafyreibcriterion..."
+}
+```
+
+It identifies the exact record version. Criteria are strongly referenced by audits and trust records so that a later edit to a criterion does not silently change the meaning of an old attestation.
+
+The AppView may find candidate proof graphs, but a client should verify the records and CIDs before relying on a vetting result. The AppView's boolean result is an optimization; the proof records are the evidence.
+
+## Deliberate application-level invariants
+
+Some rules are intentionally not encoded as Lexicon constraints yet:
+
+- a package record's `name` should match its record key;
+- a release's `package` URI should point to a package record in the same publisher repository;
+- PURL syntax and version requirements are ecosystem-specific;
+- a delta's `from` and `to` should refer to compatible package identities;
+- an audit should not use a deleted or superseded criterion;
+- a trust graph must be evaluated with cycle detection and local policy.
+
+Keeping these as application semantics gives us room to support multiple ecosystems and evolve the protocol without making the initial Lexicons unnecessarily rigid.
