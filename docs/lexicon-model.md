@@ -183,6 +183,42 @@ The current criterion schema is intentionally descriptive. The detailed meaning 
 
 ## Audit records
 
+### Library and build audit scope
+
+Library audits and build audits are independent attestations. A library audit
+assesses an exact source release against its stated criteria. It does not approve
+every recipe that can build that release. A build audit assesses a particular
+build definition against its stated criteria; it does not establish that the
+library itself has passed a source review.
+
+The intended audit subjects are:
+
+- **Library:** the canonical release PURL and exact source artifact digest,
+  together with the release strong reference when a release record is evidence.
+- **Build:** the exact build record strong reference, binding its source release
+  and recipe artifact. Build criteria must state whether their scope is the
+  recipe itself or a resolved build configuration. Claims about a resolved build
+  also need exact dependency inputs, features, target and relevant build
+  parameters; a recipe reference alone does not identify those inputs.
+
+An audit of a produced binary additionally needs the output artifact digest.
+A build recipe audit alone does not attest to every execution or output of that
+recipe.
+
+Clients evaluate library and build coverage separately. Policy can require both
+before accepting a selected build. Coverage never transfers implicitly between
+the two subjects, even when the publisher or auditor is the same. Changing a
+recipe does not invalidate coverage of unchanged library source, but coverage of
+the old recipe does not approve the replacement. A library delta audit cannot
+serve as a build delta audit.
+
+The current draft audit subjects below describe package releases only. The next
+schema revision must add explicit library and build subject distinctions and
+their immutable evidence bindings. Until that revision, package audit coverage
+must not be presented as build audit coverage.
+
+### Current draft subjects
+
 `cafe.conrad.pkg.audit` is authored by the auditor DID. It uses a TID record key and has three subject variants:
 
 ```text

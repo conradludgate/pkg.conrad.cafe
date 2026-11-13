@@ -19,6 +19,12 @@ The artifact distribution model is documented in [`docs/artifact-distribution.md
 
 The record shapes and example objects are documented in [`docs/lexicon-model.md`](./docs/lexicon-model.md).
 
+Library audits and build audits have separate subjects and coverage. Reviewing a
+source release does not approve independently published build recipes, and
+reviewing a build recipe does not establish a library source audit. The intended
+scope and required evidence are described in the
+[audit model](./docs/lexicon-model.md#library-and-build-audit-scope).
+
 The canonical package identity and PURL namespace design is documented in [`docs/package-identity.md`](./docs/package-identity.md). Native package identities use the custom `pkg.conrad.cafe` PURL type and retain the publisher's AT Protocol DID method, including both `did:plc` and `did:web` publishers.
 
 Labels follow the AT Protocol labeler model rather than a separate package-owned label record. Publishers can issue labels for their own packages, and independent services can issue labels for the same subjects. Clients decide which labeler DIDs they trust; publisher and third-party labels use the same issuer model.
