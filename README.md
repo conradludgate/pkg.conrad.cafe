@@ -25,6 +25,11 @@ reviewing a build recipe does not establish a library source audit. The intended
 scope and required evidence are described in the
 [audit model](./docs/lexicon-model.md#library-and-build-audit-scope).
 
+[Trust and release maturity](./docs/trust-and-maturity.md) describes the evidence
+needed for separate audit, endorsement, and trust decisions, and explores
+reputation ranking, release maturation, decay, and maintenance health as tunable
+client policies. These proposals do not yet have complete Lexicon support.
+
 The canonical package identity and PURL namespace design is documented in [`docs/package-identity.md`](./docs/package-identity.md). Native package identities use the custom `pkg.conrad.cafe` PURL type and retain the publisher's AT Protocol DID method, including both `did:plc` and `did:web` publishers.
 
 Labels follow the AT Protocol labeler model rather than a separate package-owned label record. Publishers can issue labels for their own packages, and independent services can issue labels for the same subjects. Clients decide which labeler DIDs they trust; publisher and third-party labels use the same issuer model.

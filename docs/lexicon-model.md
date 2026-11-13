@@ -340,6 +340,11 @@ trusting DID ──trust record──▶ auditor DID
 
 Trust is criterion-specific. Trusting an auditor for `safeToDeploy` does not automatically mean trusting that auditor for another criterion.
 
+Trust records express acceptance of audits, not package recommendations. Ranking
+may use the public trust graph, but influence propagation must not implicitly
+delegate acceptance authority. Proposed endorsements, maturation and freshness
+policies are described in [Trust and release maturity](./trust-and-maturity.md).
+
 ## References and verification
 
 There are two important kinds of reference:
@@ -367,7 +372,12 @@ A strong reference combines an AT URI and a CID:
 
 It identifies the exact record version. Criteria are strongly referenced by audits and trust records so that a later edit to a criterion does not silently change the meaning of an old attestation.
 
-The AppView may find candidate proof graphs, but a client should verify the records and CIDs before relying on a vetting result. The AppView's boolean result is an optimization; the proof records are the evidence.
+The AppView may find candidate proof graphs, but a client should authenticate the
+records before relying on a vetting result. Matching a CID establishes content
+identity; authorship also needs a signed repository commit, record membership
+evidence, and DID signing-key verification. The portable proof format and
+historical key policy still need specification. A result should identify its
+policy version, evaluation time and evidence freshness alongside the proof.
 
 ## Deliberate application-level invariants
 
@@ -377,7 +387,9 @@ Some rules are intentionally not encoded as Lexicon constraints yet:
 - a release's `package` URI should point to a package record in the same publisher repository;
 - PURL syntax and version requirements are ecosystem-specific;
 - a delta's `from` and `to` should refer to compatible package identities;
-- an audit should not use a deleted or superseded criterion;
+- an audit binds to the exact criterion version reviewed; current acceptance
+  depends on explicit lifecycle rules and policy, rather than silently replacing
+  that version with the current record;
 - a trust graph must be evaluated with cycle detection and local policy.
 
 Keeping these as application semantics gives us room to support multiple ecosystems and evolve the protocol without making the initial Lexicons unnecessarily rigid.

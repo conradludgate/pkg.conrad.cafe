@@ -174,7 +174,20 @@ verified
   checked against the repository and Lexicon rules
 ```
 
-Audit and trust records should be verified before they contribute to `checkVetting`. Release records may optionally be archived on first observation if we want historical publication semantics.
+Audit and trust records should be verified before they contribute to `checkVetting`.
+The AppView should retain the authenticated evidence used in decisions and its
+verified observation history. Metadata observation and successful retrieval of
+digest-matching artifact bytes are different events; lazy ingestion must not
+present the former as proof of artifact exposure. Author-provided timestamps
+must remain distinct from these observations.
+
+Historical authenticity does not establish current acceptance. Withdrawal,
+revocation, and supersession need explicit lifecycle semantics, and ingestion
+gaps require freshness reporting and resynchronization. Retention and portable
+proof formats still need specification. See
+[Trust and release maturity](./trust-and-maturity.md#authenticated-time-and-history)
+for the evidence requirements and the boundary between local observation policy
+and possible portable witness receipts.
 
 ## Design principle
 
