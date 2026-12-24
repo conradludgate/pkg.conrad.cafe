@@ -17,6 +17,7 @@ enum Route {
     Retry,
     Records,
     Record,
+    References,
 }
 
 fn routes() -> Router<Route> {
@@ -27,6 +28,7 @@ fn routes() -> Router<Route> {
         ("/jobs/retry", Route::Retry),
         ("/records", Route::Records),
         ("/record", Route::Record),
+        ("/references", Route::References),
     ] {
         router.insert(path, route).unwrap();
     }
@@ -67,10 +69,17 @@ async fn handle<B>(
         url::form_urlencoded::parse(req.uri().query().unwrap_or_default().as_bytes())
             .find(|(k, _)| k == name)
             .map(|(_, v)| v.into_owned())
-            .unwrap_or_default()
     };
-    let after = param("after");
-    let uri = param("uri");
+    let after = param("after").unwrap_or_default();
+    let uri = param("uri").unwrap_or_default();
+    let target = param("target").unwrap_or_default();
+    let cid = param("cid");
+    if route == Route::References && target.is_empty() {
+        return Ok((StatusCode::BAD_REQUEST, json!({"error":"target required"})));
+    }
+    if matches!(route, Route::Record | Route::References) && cid.as_deref() == Some("") {
+        return Ok((StatusCode::BAD_REQUEST, json!({"error":"empty cid"})));
+    }
     if matches!(route, Route::Retry | Route::Record) && uri.is_empty() {
         return Ok((StatusCode::BAD_REQUEST, json!({"error":"uri required"})));
     }
@@ -87,7 +96,10 @@ async fn handle<B>(
                 }
                 Route::Jobs => q.jobs(&after)?,
                 Route::Records => q.records(&after)?,
-                Route::Record => match q.record(&uri)? {
+                Route::References => {
+                    q.references(&target, cid.as_deref().unwrap_or_default(), &after)?
+                }
+                Route::Record => match q.record(&uri, cid.as_deref())? {
                     Some(value) => value,
                     None => return Ok((StatusCode::NOT_FOUND, Value::Null)),
                 },
@@ -185,6 +197,24 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(row["observation"]["record"]["value"]["name"], "foo");
         assert_eq!(row["verified"], true);
+        let cid = row["observation"]["record"]["cid"].as_str().unwrap();
+        for (path, expected) in [
+            (format!("/record?uri={uri}&cid={cid}"), StatusCode::OK),
+            (
+                format!("/record?uri={uri}&cid=unknown"),
+                StatusCode::NOT_FOUND,
+            ),
+            (format!("/record?uri={uri}&cid="), StatusCode::BAD_REQUEST),
+            (format!("/references?target={uri}"), StatusCode::OK),
+            ("/references".into(), StatusCode::BAD_REQUEST),
+        ] {
+            let request = Request::get(path).header("Host", "localhost").body(())?;
+            let (status, body) = handle(&router, &q, &sources, &request).await?;
+            assert_eq!(status, expected);
+            if request.uri().path() == "/record" && status == StatusCode::OK {
+                assert_eq!(body, row);
+            }
+        }
         Ok(())
     }
 }

@@ -1,5 +1,7 @@
 //! One pending refresh per AT URI. Schedule entries are wakeup times for both
 //! delayed jobs and running jobs whose worker may have disappeared.
+mod links;
+
 use anyhow::{Context, Result};
 use redb::{
     Database, MultimapTableDefinition, ReadableDatabase, ReadableTable, ReadableTableMetadata,
@@ -84,6 +86,7 @@ impl Queue {
         tx.open_table(CURRENT)?;
         tx.open_table(PROOFS)?;
         tx.open_table(HISTORY)?;
+        links::init(&tx)?;
         tx.commit()?;
         Ok(Self(db))
     }
@@ -229,6 +232,7 @@ impl Queue {
             let mut due = tx.open_table(DUE)?;
             due.remove((job.due, uri))?;
             let mut result = result;
+            let mut previous_row = None;
             if let Ok(observation) = &result
                 && let Some(previous) = tx.open_table(CURRENT)?.get(uri)?
             {
@@ -239,7 +243,7 @@ impl Queue {
                         .context("missing observation")?
                         .value(),
                 )?;
-                if let Some(prior) = old.proof
+                if let Some(prior) = &old.proof
                     && !observation.proof.as_ref().is_some_and(|next| {
                         next.rev > prior.rev
                             || (next.rev == prior.rev && next.commit == prior.commit)
@@ -247,9 +251,11 @@ impl Queue {
                 {
                     result = Err(anyhow::anyhow!("older or conflicting repository snapshot"));
                 }
+                previous_row = Some(old);
             }
             match result {
                 Ok(observation) => {
+                    links::replace(&tx, uri, job.hint.seq, previous_row.as_ref(), &observation)?;
                     if let Some(proof) = &observation.proof {
                         tx.open_table(PROOFS)?
                             .insert((uri, job.hint.seq), proof.car.as_slice())?;
@@ -332,22 +338,32 @@ impl Queue {
         Ok(serde_json::json!({"total":records.len()?,"records":page}))
     }
 
-    pub fn record(&self, uri: &str) -> Result<Option<Value>> {
+    pub fn references(&self, target: &str, cid: &str, after: &str) -> Result<Value> {
+        links::incoming(&self.0.begin_read()?, target, cid, after)
+    }
+
+    pub fn record(&self, uri: &str, cid: Option<&str>) -> Result<Option<Value>> {
         let tx = self.0.begin_read()?;
-        let Some(seq) = tx.open_table(CURRENT)?.get(uri)? else {
+        let current = tx.open_table(CURRENT)?.get(uri)?.map(|v| v.value());
+        let Some(seq) = (match cid {
+            Some(cid) => links::version(&tx, uri, cid)?,
+            None => current,
+        }) else {
             return Ok(None);
         };
         let history = tx.open_table(HISTORY)?;
         let row: Observation = from_str(
             history
-                .get((uri, seq.value()))?
+                .get((uri, seq))?
                 .context("missing observation")?
                 .value(),
         )?;
         let pending = tx.open_table(JOBS)?.get(uri)?.is_some();
-        Ok(Some(
-            serde_json::json!({"uri":uri,"seq":seq.value(),"observation":row,"refreshOutstanding":pending,"verified":row.proof.is_some()}),
-        ))
+        let links = links::outgoing(&tx, &row)?;
+        Ok(Some(serde_json::json!({
+            "uri":uri,"seq":seq,"current":Some(seq)==current,"observation":row,
+            "refreshOutstanding":pending,"verified":row.proof.is_some(),"links":links
+        })))
     }
 }
 
@@ -403,7 +419,7 @@ mod tests {
         assert!(q.claim(100)?.is_none());
         assert_eq!(q.jobs("")?["total"], 0);
         assert_eq!(
-            q.record(&uri)?.unwrap()["observation"]["record"]["cid"],
+            q.record(&uri, None)?.unwrap()["observation"]["record"]["cid"],
             "new"
         );
         Ok(())
@@ -423,7 +439,7 @@ mod tests {
         let new = q.claim(LEASE)?.unwrap();
         assert_eq!(new.attempts, 2);
         q.finish(old, success(None), LEASE + 1)?;
-        assert!(q.record(&location().uri())?.is_none());
+        assert!(q.record(&location().uri(), None)?.is_none());
         q.finish(new, success(None), LEASE + 2)?;
         assert_eq!(q.records("")?["total"], 1);
         drop(q);
@@ -449,12 +465,12 @@ mod tests {
         }
         assert!(q.claim(100)?.is_none());
         assert_eq!(q.jobs("")?["jobs"][0]["job"]["state"], "dead");
-        let row = q.record(&uri)?.unwrap();
+        let row = q.record(&uri, None)?.unwrap();
         assert_eq!(row["refreshOutstanding"], true);
         assert_eq!(row["seq"], 1);
         assert!(q.retry(&uri, 101)?);
         q.finish(q.claim(101)?.unwrap(), success(None), 102)?;
-        let row = q.record(&uri)?.unwrap();
+        let row = q.record(&uri, None)?.unwrap();
         assert!(row["observation"]["record"].is_null());
         assert_eq!(row["seq"], 2);
         assert_eq!(row["refreshOutstanding"], false);
@@ -473,7 +489,7 @@ mod tests {
         let current = q.claim(0)?.unwrap();
         assert_ne!(old.hint.seq, current.hint.seq);
         q.finish(old, success(None), 1)?;
-        assert!(q.record(&location().uri())?.is_none());
+        assert!(q.record(&location().uri(), None)?.is_none());
         q.finish(current, success(None), 1)?;
         q.discover(&legacy, time, location(), 2)?;
         q.discover(&source(), 1, location(), 2)?;
@@ -526,7 +542,7 @@ mod tests {
                 car: vec![1, 2, 3],
             });
             q.finish(q.claim(seq)?.unwrap(), Ok(observation), seq)?;
-            let row = q.record(&uri)?.unwrap();
+            let row = q.record(&uri, None)?.unwrap();
             assert_eq!(row["seq"], 1);
             assert_eq!(row["verified"], true);
             assert_eq!(row["refreshOutstanding"], seq != 1);
@@ -549,7 +565,7 @@ mod tests {
             r#"{"pds":"https://example.org","fetched_at":42,"record":null}"#,
         )?;
         tx.commit()?;
-        assert_eq!(q.record(&uri)?.unwrap()["verified"], false);
+        assert_eq!(q.record(&uri, None)?.unwrap()["verified"], false);
         Ok(())
     }
 }

@@ -54,6 +54,44 @@ curl -X POST -H 'X-Pkg-Retry: 1' --url-query "uri=$uri" "$base/jobs/retry"
   refresh leaves the previous observation visible with `refreshOutstanding`
   set, even after retries stop.
 
+## Follow record relationships
+
+`GET /record?uri=…` includes outgoing `links` for verified records. Each link
+has a `kind` and a `target`. Builds pin releases by CID. Audits and trust
+records pin criteria the same way. Releases follow the current package by URI.
+
+Use the link's `target` as `uri` and include its `cid` when present. For example,
+given a build URI, these commands fetch the exact release and list records
+pointing to that version. They require `jq`.
+
+```sh
+build=at://did:web:example.org/cafe.conrad.pkg.build/3jui7kd2z2y2e
+link=$(curl -fsSG --data-urlencode "uri=$build" "$base/record" |
+  jq -ce '.links[] | select(.kind == "release")')
+release=$(echo "$link" | jq -r .target)
+cid=$(echo "$link" | jq -r .cid)
+curl -G --data-urlencode "uri=$release" --data-urlencode "cid=$cid" "$base/record"
+curl -G --data-urlencode "target=$release" --data-urlencode "cid=$cid" "$base/references"
+```
+
+- `resolution` is `current` or `historical` when the verified version is
+  available locally, `unresolved` when it is missing, or `wrongCollection`
+  when the target has the wrong record type. The AppView resolves links
+  at read time, including links from historical records.
+- An exact lookup returns the latest verified observation of that URI and
+  CID, even after a later edit or deletion. Check `current` before using it
+  as current state. An unknown pair returns 404. No lookup schedules a fetch.
+- `/references` returns up to 100 distinct current verified source records
+  ordered by URI. Pass the last source URI as `after` for the next page.
+  Omit `cid` to find every reference to the target across versions. A source
+  can mention an unresolved target. A reference alone confers no authority.
+- Dependencies, audit subjects and trust subjects are indexed by their exact
+  package strings or auditor DIDs. No version range matching, PURL
+  normalization or trust evaluation is performed.
+
+The first startup with an existing database builds both indexes from local
+history. Refreshes update the indexes and the observation in one transaction.
+
 ## Delivery and evidence
 
 [Jetstream](https://bsky.network/docs/jetstream/) filters commits to the six
