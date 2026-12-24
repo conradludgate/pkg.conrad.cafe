@@ -5,7 +5,7 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use url::{Host, Url};
 
-use crate::{discovery::Hint, now, queue::Observation};
+use crate::{discovery::Location, now, queue::Observation};
 
 pub fn valid_did(did: &str) -> bool {
     if let Some(key) = did.strip_prefix("did:plc:") {
@@ -79,12 +79,12 @@ async fn get(url: Url) -> Result<(StatusCode, Value)> {
     Ok((response.status(), serde_json::from_slice(&body)?))
 }
 
-pub async fn fetch(hint: &Hint) -> Result<Observation> {
+pub async fn fetch(hint: &Location) -> Result<Observation> {
     fetch_with(hint, get).await
 }
 
 pub(crate) async fn fetch_with(
-    hint: &Hint,
+    hint: &Location,
     request: impl AsyncFn(Url) -> Result<(StatusCode, Value)>,
 ) -> Result<Observation> {
     let did = &hint.did;
@@ -174,8 +174,7 @@ mod tests {
     #[tokio::test]
     async fn resolves_current_service_and_requires_explicit_not_found() -> Result<()> {
         for did in ["did:plc:7e6kocyzb77xkncplrkoojej", "did:web:example.org"] {
-            let hint = Hint {
-                seq: 1,
+            let hint = Location {
                 did: did.into(),
                 collection: "cafe.conrad.pkg.package".into(),
                 rkey: "foo".into(),

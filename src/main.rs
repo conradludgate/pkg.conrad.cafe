@@ -27,7 +27,7 @@ async fn worker(queue: Arc<Queue>) -> Result<()> {
             sleep(Duration::from_millis(250)).await;
             continue;
         };
-        let result = timeout(Duration::from_secs(20), pds::fetch(&job.hint))
+        let result = timeout(Duration::from_secs(20), pds::fetch(&job.hint.location))
             .await
             .context("refresh timed out")
             .and_then(|r| r);
@@ -37,13 +37,21 @@ async fn worker(queue: Arc<Queue>) -> Result<()> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let config = match std::env::var("PKG_JETSTREAM_URLS") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => discovery::DEFAULT.to_owned(),
+        Err(err) => return Err(err.into()),
+    };
+    let sources = discovery::sources(&config).context("invalid PKG_JETSTREAM_URLS")?;
     let path = std::env::args_os()
         .nth(1)
         .unwrap_or_else(|| "appview.redb".into());
     let queue = Arc::new(Queue::new(redb::Database::create(path)?)?);
     let mut tasks = JoinSet::new();
-    tasks.spawn(http::serve(queue.clone()));
-    tasks.spawn(discovery::listen(queue.clone()));
+    for source in sources.iter().cloned() {
+        tasks.spawn(source.listen(queue.clone()));
+    }
+    tasks.spawn(http::serve(queue.clone(), sources.into()));
     for _ in 0..4 {
         tasks.spawn(worker(queue.clone()));
     }

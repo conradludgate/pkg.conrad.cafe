@@ -1,4 +1,4 @@
-use crate::{now, queue::Queue};
+use crate::{discovery::Source, now, queue::Queue};
 use anyhow::Result;
 use http_body_util::Full;
 use hyper::{
@@ -36,6 +36,7 @@ fn routes() -> Router<Route> {
 async fn handle<B>(
     router: &Router<Route>,
     queue: &Arc<Queue>,
+    sources: &Arc<[Source]>,
     req: &Request<B>,
 ) -> Result<(StatusCode, Value)> {
     let host = req
@@ -61,6 +62,7 @@ async fn handle<B>(
     if route == Route::Retry && !req.headers().get("x-pkg-retry").is_some_and(|v| v == "1") {
         return Ok((StatusCode::FORBIDDEN, Value::Null));
     }
+    let sources = sources.clone();
     let param = |name: &str| {
         url::form_urlencoded::parse(req.uri().query().unwrap_or_default().as_bytes())
             .find(|(k, _)| k == name)
@@ -75,7 +77,14 @@ async fn handle<B>(
     queue
         .run(move |q| {
             let value = match route {
-                Route::Status => json!({"cursor":q.cursor()?}),
+                Route::Status => {
+                    let mut streams = Vec::new();
+                    for source in sources.iter() {
+                        let url = source.url.as_str();
+                        streams.push(json!({"url":url,"api":source.api,"cursor":q.cursor(url)?}));
+                    }
+                    json!({"cursor":streams[0]["cursor"],"sources":streams})
+                }
                 Route::Jobs => q.jobs(&after)?,
                 Route::Records => q.records(&after)?,
                 Route::Record => match q.record(&uri)? {
@@ -95,7 +104,7 @@ async fn handle<B>(
         .await
 }
 
-pub async fn serve(queue: Arc<Queue>) -> Result<()> {
+pub async fn serve(queue: Arc<Queue>, sources: Arc<[Source]>) -> Result<()> {
     let port = std::env::var("PKG_PORT").map_or(Ok(8787u16), |s| s.parse())?;
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
     let router = Arc::new(routes());
@@ -103,13 +112,16 @@ pub async fn serve(queue: Arc<Queue>) -> Result<()> {
     loop {
         let (stream, _) = listener.accept().await?;
         let router = router.clone();
+        let sources = sources.clone();
         let queue = queue.clone();
         tokio::spawn(async move {
             let service = service_fn(async |req| {
-                let (status, value) = handle(&router, &queue, &req).await.unwrap_or_else(|err| {
-                    eprintln!("request: {err:#}");
-                    (StatusCode::INTERNAL_SERVER_ERROR, Value::Null)
-                });
+                let (status, value) = handle(&router, &queue, &sources, &req)
+                    .await
+                    .unwrap_or_else(|err| {
+                        eprintln!("request: {err:#}");
+                        (StatusCode::INTERNAL_SERVER_ERROR, Value::Null)
+                    });
                 Ok::<_, Infallible>(
                     Response::builder()
                         .status(status)
@@ -141,16 +153,20 @@ mod tests {
         let event = json!({"$type":"message","payload":{
             "$type":"network.bsky.jetstream.subscribeEvents#commit","operation":"delete","seq":42,
             "did":"did:web:example.org","rkey":"foo","collection":"cafe.conrad.pkg.package"}});
-        let hint = discovery::parse(&event.to_string())?.unwrap();
+        let sources: Arc<[Source]> = discovery::sources(discovery::DEFAULT)?.into();
+        let (cursor, hint) = sources[0].api.parse(&event.to_string())?.unwrap();
         let uri = hint.uri();
         let router = routes();
         let req = Request::get(format!("/record?uri={uri}"))
             .header("Host", "localhost")
             .body(())?;
-        q.discover(hint, 1)?;
-        assert_eq!(handle(&router, &q, &req).await?.0, StatusCode::NOT_FOUND);
+        q.discover(&sources[0], cursor, hint, 1)?;
+        assert_eq!(
+            handle(&router, &q, &sources, &req).await?.0,
+            StatusCode::NOT_FOUND
+        );
         let job = q.claim(1)?.unwrap();
-        let result=pds::fetch_with(&job.hint,async |url| {
+        let result=pds::fetch_with(&job.hint.location,async |url| {
             let body=match url.host_str().unwrap() {
                 "example.org"=>json!({"id":"did:web:example.org","service":[{
                     "id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example.org"
@@ -161,7 +177,7 @@ mod tests {
             Ok((StatusCode::OK,body))
         }).await;
         q.finish(job, result, 2)?;
-        let (status, row) = handle(&router, &q, &req).await?;
+        let (status, row) = handle(&router, &q, &sources, &req).await?;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(row["observation"]["record"]["cid"], "newer");
         assert_eq!(row["verified"], false);

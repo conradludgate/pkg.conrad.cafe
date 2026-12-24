@@ -1,11 +1,25 @@
 //! One pending refresh per AT URI. Schedule entries are wakeup times for both
 //! delayed jobs and running jobs whose worker may have disappeared.
 use anyhow::{Context, Result};
-use redb::{Database, ReadableDatabase, ReadableTable, ReadableTableMetadata, TableDefinition};
+use redb::{
+    Database, MultimapTableDefinition, ReadableDatabase, ReadableTable, ReadableTableMetadata,
+    TableDefinition,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, from_str, to_string};
 
-use crate::discovery::Hint;
+use crate::discovery::{Api, DEFAULT, Location, Source};
+
+// Legacy commits can share a microsecond. Retain the URIs at the current
+// timestamp to distinguish replays from other records at the same time.
+const BOUNDARY: MultimapTableDefinition<&str, &str> = MultimapTableDefinition::new("boundary");
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Hint {
+    pub seq: u64,
+    #[serde(flatten)]
+    pub location: Location,
+}
 
 const CURSOR: TableDefinition<&str, u64> = TableDefinition::new("cursor");
 const JOBS: TableDefinition<&str, &str> = TableDefinition::new("jobs");
@@ -53,7 +67,17 @@ impl Queue {
     }
     pub fn new(db: Database) -> Result<Self> {
         let tx = db.begin_write()?;
-        tx.open_table(CURSOR)?;
+        {
+            let mut cursors = tx.open_table(CURSOR)?;
+            // Existing jobs and history used the original stream sequence as
+            // their local ID. Continue above that high-water mark.
+            let original = cursors.remove("jetstream")?.map(|v| v.value());
+            if let Some(seq) = original {
+                cursors.insert(DEFAULT, seq)?;
+                cursors.insert("generation", seq)?;
+            }
+        }
+        tx.open_multimap_table(BOUNDARY)?;
         tx.open_table(JOBS)?;
         tx.open_table(DUE)?;
         tx.open_table(CURRENT)?;
@@ -62,40 +86,73 @@ impl Queue {
         Ok(Self(db))
     }
 
-    pub fn cursor(&self) -> Result<Option<u64>> {
+    pub fn cursor(&self, source: &str) -> Result<Option<u64>> {
         let tx = self.0.begin_read()?;
-        Ok(tx.open_table(CURSOR)?.get("jetstream")?.map(|v| v.value()))
+        Ok(tx.open_table(CURSOR)?.get(source)?.map(|v| v.value()))
     }
 
-    pub fn discover(&self, hint: Hint, now: u64) -> Result<()> {
+    pub fn discover(
+        &self,
+        source: &Source,
+        cursor: u64,
+        location: Location,
+        now: u64,
+    ) -> Result<()> {
         let tx = self.0.begin_write()?;
         {
-            let mut cursor = tx.open_table(CURSOR)?;
-            if cursor
-                .get("jetstream")?
-                .is_some_and(|last| last.value() >= hint.seq)
-            {
+            let key = source.url.as_str();
+            let mut cursors = tx.open_table(CURSOR)?;
+            let last = cursors.get(key)?.map(|v| v.value());
+            if last.is_some_and(|v| v > cursor) {
                 return Ok(());
             }
-            let uri = hint.uri();
-            let mut jobs = tx.open_table(JOBS)?;
-            let mut due = tx.open_table(DUE)?;
-            if let Some(old) = jobs.get(uri.as_str())? {
-                let previous: Job = from_str(old.value())?;
-                due.remove((previous.due, uri.as_str()))?;
+            match source.api {
+                Api::Xrpc if last == Some(cursor) => return Ok(()),
+                Api::Legacy => {
+                    let mut boundary = tx.open_multimap_table(BOUNDARY)?;
+                    if last != Some(cursor) {
+                        boundary.remove_all(key)?;
+                    }
+                    if boundary.insert(key, location.uri().as_str())? {
+                        return Ok(());
+                    }
+                }
+                _ => {}
             }
-            cursor.insert("jetstream", hint.seq)?;
-            let job = Job {
-                hint,
-                state: State::Pending,
-                attempts: 0,
-                due: now,
-                error: None,
-            };
-            jobs.insert(uri.as_str(), to_string(&job)?.as_str())?;
-            due.insert((now, uri.as_str()), ())?;
+            cursors.insert(key, cursor)?;
         }
+        Self::enqueue(&tx, location, now)?;
         tx.commit()?;
+        Ok(())
+    }
+
+    fn enqueue(tx: &redb::WriteTransaction, location: Location, now: u64) -> Result<()> {
+        let uri = location.uri();
+        // A local ID fences workers regardless of the source's cursor units.
+        let mut counters = tx.open_table(CURSOR)?;
+        let seq = counters
+            .get("generation")?
+            .map_or(0, |v| v.value())
+            .checked_add(1)
+            .context("queue sequence exhausted")?;
+        counters.insert("generation", seq)?;
+        let hint = Hint { seq, location };
+        let mut jobs = tx.open_table(JOBS)?;
+        let mut due = tx.open_table(DUE)?;
+        if let Some(old) = jobs.get(uri.as_str())? {
+            let previous: Job = from_str(old.value())?;
+            due.remove((previous.due, uri.as_str()))?;
+        }
+
+        let job = Job {
+            hint,
+            state: State::Pending,
+            attempts: 0,
+            due: now,
+            error: None,
+        };
+        jobs.insert(uri.as_str(), to_string(&job)?.as_str())?;
+        due.insert((now, uri.as_str()), ())?;
         Ok(())
     }
 
@@ -150,12 +207,12 @@ impl Queue {
     }
 
     pub fn finish(&self, mut job: Job, result: Result<Observation>, now: u64) -> Result<()> {
-        let uri = job.hint.uri();
+        let uri = job.hint.location.uri();
         let uri = uri.as_str();
         let tx = self.0.begin_write()?;
         {
             let mut jobs = tx.open_table(JOBS)?;
-            // Compare the whole lease, including the discovery sequence. An
+            // Compare the whole lease, including the local sequence. An
             // update arriving during a fetch supersedes even a successful reply.
             let Some(current) = jobs.get(uri)? else {
                 return Ok(());
@@ -282,13 +339,16 @@ mod tests {
         .unwrap()
     }
 
-    fn hint(seq: u64) -> Hint {
-        Hint {
-            seq,
+    fn location() -> Location {
+        Location {
             did: "did:web:example.org".into(),
             collection: "cafe.conrad.pkg.package".into(),
             rkey: "foo".into(),
         }
+    }
+
+    fn source() -> Source {
+        crate::discovery::sources(DEFAULT).unwrap().remove(0)
     }
 
     fn success(record: Option<Value>) -> Result<Observation> {
@@ -302,17 +362,17 @@ mod tests {
     #[test]
     fn replay_and_superseded_worker_cannot_replace_newer_result() -> Result<()> {
         let q = queue();
-        let uri = hint(1).uri();
-        q.discover(hint(1), 0)?;
+        let uri = location().uri();
+        q.discover(&source(), 1, location(), 0)?;
         let old = q.claim(0)?.unwrap();
-        q.discover(hint(2), 1)?;
-        q.discover(hint(3), 2)?;
+        q.discover(&source(), 2, location(), 1)?;
+        q.discover(&source(), 3, location(), 2)?;
         let latest = q.claim(2)?.unwrap();
         assert_eq!(latest.hint.seq, 3);
         q.finish(latest, success(Some(json!({"cid":"new"}))), 3)?;
         q.finish(old, success(None), 4)?;
-        q.discover(hint(3), 5)?;
-        q.discover(hint(1), 5)?;
+        q.discover(&source(), 3, location(), 5)?;
+        q.discover(&source(), 1, location(), 5)?;
         assert!(q.claim(100)?.is_none());
         assert_eq!(q.jobs("")?["total"], 0);
         assert_eq!(
@@ -327,16 +387,16 @@ mod tests {
         let path = std::env::temp_dir().join(format!("appview-{}.redb", std::process::id()));
         std::fs::File::create_new(&path)?;
         let q = Queue::new(Database::create(&path)?)?;
-        q.discover(hint(1), 0)?;
+        q.discover(&source(), 1, location(), 0)?;
         let old = q.claim(0)?.unwrap();
         drop(q);
         let q = Queue::new(Database::open(&path)?)?;
-        assert_eq!(q.cursor()?, Some(1));
+        assert_eq!(q.cursor(DEFAULT)?, Some(1));
         assert!(q.claim(LEASE - 1)?.is_none());
         let new = q.claim(LEASE)?.unwrap();
         assert_eq!(new.attempts, 2);
         q.finish(old, success(None), LEASE + 1)?;
-        assert!(q.record(&hint(1).uri())?.is_none());
+        assert!(q.record(&location().uri())?.is_none());
         q.finish(new, success(None), LEASE + 2)?;
         assert_eq!(q.records("")?["total"], 1);
         drop(q);
@@ -347,10 +407,10 @@ mod tests {
     #[test]
     fn failures_keep_prior_observation_until_confirmed_deletion() -> Result<()> {
         let q = queue();
-        let uri = hint(1).uri();
-        q.discover(hint(1), 0)?;
+        let uri = location().uri();
+        q.discover(&source(), 1, location(), 0)?;
         q.finish(q.claim(0)?.unwrap(), success(Some(json!({"cid":"a"}))), 1)?;
-        q.discover(hint(2), 2)?;
+        q.discover(&source(), 2, location(), 2)?;
         assert!(!q.retry(&uri, 2)?);
         for time in [2, 3, 5, 9, 17] {
             assert!(q.claim(time - 1)?.is_none());
@@ -372,6 +432,52 @@ mod tests {
         assert_eq!(row["seq"], 2);
         assert_eq!(row["refreshOutstanding"], false);
         assert_eq!(q.0.begin_read()?.open_table(HISTORY)?.len()?, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn two_sources_cannot_clobber_each_others_cursors_or_leases() -> Result<()> {
+        let q = queue();
+        let legacy = crate::discovery::sources("wss://example.org/subscribe")?.remove(0);
+        let time = 1725911162329308;
+        q.discover(&legacy, time, location(), 0)?;
+        let old = q.claim(0)?.unwrap();
+        q.discover(&source(), 1, location(), 0)?;
+        let current = q.claim(0)?.unwrap();
+        assert_ne!(old.hint.seq, current.hint.seq);
+        q.finish(old, success(None), 1)?;
+        assert!(q.record(&location().uri())?.is_none());
+        q.finish(current, success(None), 1)?;
+        q.discover(&legacy, time, location(), 2)?;
+        q.discover(&source(), 1, location(), 2)?;
+        assert!(q.claim(2)?.is_none());
+        let mut other = location();
+        other.rkey = "bar".into();
+        q.discover(&legacy, time, other, 3)?;
+        assert_eq!(q.claim(3)?.unwrap().hint.location.rkey, "bar");
+        assert_eq!(q.cursor(DEFAULT)?, Some(1));
+        assert_eq!(q.cursor(legacy.url.as_str())?, Some(time));
+        Ok(())
+    }
+
+    #[test]
+    fn existing_database_keeps_checkpoint_and_job_ids() -> Result<()> {
+        let q = queue();
+        let tx = q.0.begin_write()?;
+        tx.open_table(CURSOR)?.insert("jetstream", 42)?;
+        let uri = location().uri();
+        let old = json!({"hint":{"seq":42,"did":"did:web:example.org","collection":"cafe.conrad.pkg.package","rkey":"foo"},"state":"pending","attempts":0,"due":1,"error":null});
+        tx.open_table(JOBS)?
+            .insert(uri.as_str(), old.to_string().as_str())?;
+        tx.open_table(DUE)?.insert((1, uri.as_str()), ())?;
+        tx.commit()?;
+        let q = Queue::new(q.0)?;
+        assert_eq!(q.cursor(DEFAULT)?, Some(42));
+        let job = q.claim(1)?.unwrap();
+        assert_eq!(job.hint.seq, 42);
+        q.finish(job, success(None), 2)?;
+        q.discover(&source(), 100, location(), 3)?;
+        assert_eq!(q.claim(3)?.unwrap().hint.seq, 43);
         Ok(())
     }
 }
