@@ -49,7 +49,8 @@ curl -X POST -H 'X-Pkg-Retry: 1' --url-query "uri=$uri" "$base/jobs/retry"
   lists return up to 100 entries in URI order. Pass the last URI as the
   URL-encoded `after` parameter for the next page.
 - `/record` returns 404 until the first successful refresh. A null
-  `observation.record` represents an explicit PDS `RecordNotFound`. A failed
+  `observation.record` indicates absence. Check `verified` to distinguish
+  signed observations from older entries without repository proofs. A failed
   refresh leaves the previous observation visible with `refreshOutstanding`
   set, even after retries stop.
 
@@ -67,9 +68,21 @@ Even a delete triggers the same lookup.
 
 A worker claims a 60-second lease, then releases the database transaction.
 It [resolves the DID](https://atproto.com/specs/did) and calls
-[`com.atproto.repo.getRecord`](https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/repo/getRecord.json)
-without specifying a CID. This reads the current record, which may have
-changed since discovery. Resolution and retrieval share a 20-second timeout.
+[`com.atproto.sync.getRecord`](https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/sync/getRecord.json)
+for a partial repository archive. The worker checks the block hashes, the
+commit DID and signature under the resolved `#atproto` Multikey (P-256 or
+secp256k1), and the requested collection and record key in the signed tree.
+A missing block, an invalid proof or an HTTP error fails the refresh. Only a
+tree lookup proving absence can produce a verified tombstone.
+
+For a present record the worker also checks the record key and validates
+the value against the embedded Lexicons, including strong reference syntax.
+It does not fetch the referenced records. The archive is stored alongside the
+observation. The API returns the commit CID, revision and public signing key in
+`observation.proof`. For each URI the queue rejects revisions older than its
+last verified observation and conflicting commits at the same revision.
+
+Resolution and retrieval share a 20-second timeout.
 The worker supports did:plc and hostname-only did:web, DNS hosts with public
 IPv4 addresses, HTTPS on port 443, no redirects and at most 2 MiB per response.
 
@@ -80,7 +93,7 @@ seconds. A fifth failure or expired final lease leaves a dead job.
 
 Observation history is local and grows without pruning. It can miss intermediate
 versions due to coalescing and bounded stream replay. There is no backfill or
-account reconciliation yet. The worker checks the record key and validates the
-record against the embedded package Lexicons, including strong reference
-syntax. The referenced records are not fetched as part of validation.
-Content hashes and repository signatures remain unchecked. These observations cannot establish trust, withdrawal or maturity.
+account reconciliation yet. `verified` describes that path in a signed
+snapshot. The worker relies on the resolved DID document, does not check
+PLC history or the entire repository, and cannot establish that a snapshot
+is the latest head. Trust, withdrawal and maturity require separate evaluation.

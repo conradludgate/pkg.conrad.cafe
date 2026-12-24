@@ -2,7 +2,7 @@ use std::net::Ipv4Addr;
 
 use anyhow::{Context, Result, ensure};
 use reqwest::{Client, StatusCode};
-use serde_json::{Value, json};
+use serde_json::Value;
 use url::{Host, Url};
 
 use crate::{discovery::Location, now, queue::Observation};
@@ -43,7 +43,7 @@ fn public(ip: Ipv4Addr) -> bool {
         )
 }
 
-async fn get(url: Url) -> Result<(StatusCode, Value)> {
+async fn get(url: Url) -> Result<(StatusCode, Vec<u8>)> {
     let Some(Host::Domain(host)) = url.host() else {
         anyhow::bail!("expected DNS hostname")
     };
@@ -76,7 +76,7 @@ async fn get(url: Url) -> Result<(StatusCode, Value)> {
         );
         body.extend_from_slice(&chunk);
     }
-    Ok((response.status(), serde_json::from_slice(&body)?))
+    Ok((response.status(), body))
 }
 
 pub async fn fetch(hint: &Location) -> Result<Observation> {
@@ -85,7 +85,7 @@ pub async fn fetch(hint: &Location) -> Result<Observation> {
 
 pub(crate) async fn fetch_with(
     hint: &Location,
-    request: impl AsyncFn(Url) -> Result<(StatusCode, Value)>,
+    request: impl AsyncFn(Url) -> Result<(StatusCode, Vec<u8>)>,
 ) -> Result<Observation> {
     let did = &hint.did;
     ensure!(valid_did(did), "invalid DID");
@@ -93,11 +93,13 @@ pub(crate) async fn fetch_with(
         Some(host) => format!("https://{host}/.well-known/did.json"),
         None => format!("https://plc.directory/{did}"),
     };
-    let (status, doc) = request(Url::parse(&directory)?).await?;
+    let (status, body) = request(Url::parse(&directory)?).await?;
+    let doc: Value = serde_json::from_slice(&body)?;
     ensure!(
         status == StatusCode::OK && doc["id"] == *did,
         "DID resolution failed ({status})"
     );
+    let key = crate::proof::signing_key(&doc, did)?;
     let service_id = format!("{did}#atproto_pds");
     let service = doc["service"]
         .as_array()
@@ -122,30 +124,21 @@ pub(crate) async fn fetch_with(
         "invalid PDS origin"
     );
     let pds = url.origin().ascii_serialization();
-    url.set_path("/xrpc/com.atproto.repo.getRecord");
+    url.set_path("/xrpc/com.atproto.sync.getRecord");
     url.query_pairs_mut()
-        .append_pair("repo", did)
+        .append_pair("did", did)
         .append_pair("collection", &hint.collection)
         .append_pair("rkey", &hint.rkey);
     let (status, body) = request(url).await?;
-    let record = if matches!(status, StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND)
-        && body["error"] == "RecordNotFound"
-    {
-        None
-    } else {
-        ensure!(status == StatusCode::OK, "getRecord returned {status}");
-        ensure!(
-            body["uri"] == hint.uri()
-                && body["value"]["$type"] == hint.collection
-                && body["cid"].as_str().is_some_and(|s| !s.is_empty()),
-            "unexpected getRecord response"
-        );
-        crate::validation::check(hint, &body["value"])?;
-        Some(json!({"uri":body["uri"],"cid":body["cid"],"value":body["value"]}))
-    };
+    ensure!(status == StatusCode::OK, "sync.getRecord returned {status}");
+    let (proof, record) = crate::proof::verify(hint, key, body).await?;
+    if let Some(record) = &record {
+        crate::validation::check(hint, &record["value"])?;
+    }
     Ok(Observation {
         pds,
         fetched_at: now(),
+        proof: Some(proof),
         record,
     })
 }
@@ -173,48 +166,51 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn resolves_current_service_and_requires_explicit_not_found() -> Result<()> {
+    async fn resolves_current_service_and_requires_proof_even_for_not_found() -> Result<()> {
         for did in ["did:plc:7e6kocyzb77xkncplrkoojej", "did:web:example.org"] {
             let hint = Location {
                 did: did.into(),
                 collection: "cafe.conrad.pkg.package".into(),
                 rkey: "foo".into(),
             };
-            let uri = hint.uri();
-            let record = json!({"uri":uri,"cid":"current","value":{"$type":hint.collection,"name":"foo","createdAt":"2026-01-01T00:00:00Z"}});
-            for (status, body, expected) in [
-                (StatusCode::OK, record.clone(), Some(Some(record))),
-                (
-                    StatusCode::BAD_REQUEST,
-                    json!({"error":"RecordNotFound"}),
-                    Some(None),
-                ),
-                (StatusCode::NOT_FOUND, json!({}), None),
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({"error":"RecordNotFound"}),
-                    None,
-                ),
-                (
-                    StatusCode::OK,
-                    json!({"uri":"wrong","cid":"other","value":{"$type":hint.collection,"name":"foo","createdAt":"2026-01-01T00:00:00Z"}}),
-                    None,
-                ),
+            let (doc, car) =
+                crate::proof::tests::fixture(&hint, atproto_identity::key::KeyType::P256Private)
+                    .await?;
+            for status in [
+                StatusCode::OK,
+                StatusCode::BAD_REQUEST,
+                StatusCode::NOT_FOUND,
+                StatusCode::INTERNAL_SERVER_ERROR,
             ] {
-                let result=fetch_with(&hint,async |url| {
-                    if url.host_str()==Some("pds.example.org") {
-                        assert_eq!(url.path(),"/xrpc/com.atproto.repo.getRecord");
-                        assert_eq!(url.query_pairs().collect::<Vec<_>>(),[("repo".into(),did.into()),("collection".into(),hint.collection.as_str().into()),("rkey".into(),"foo".into())]);
-                        return Ok((status,body.clone()))
+                let result = fetch_with(&hint, async |url| {
+                    if url.host_str() == Some("pds.example.org") {
+                        assert_eq!(url.path(), "/xrpc/com.atproto.sync.getRecord");
+                        assert_eq!(
+                            url.query_pairs().collect::<Vec<_>>(),
+                            [
+                                ("did".into(), did.into()),
+                                ("collection".into(), hint.collection.as_str().into()),
+                                ("rkey".into(), "foo".into())
+                            ]
+                        );
+                        return Ok((
+                            status,
+                            if status == StatusCode::OK {
+                                car.clone()
+                            } else {
+                                br#"{"error":"RecordNotFound"}"#.to_vec()
+                            },
+                        ));
                     }
                     if did.starts_with("did:web:") {
-                        assert_eq!(url.as_str(),"https://example.org/.well-known/did.json");
-                    }else{
-                        assert_eq!(url.as_str(),format!("https://plc.directory/{did}"));
+                        assert_eq!(url.as_str(), "https://example.org/.well-known/did.json");
+                    } else {
+                        assert_eq!(url.as_str(), format!("https://plc.directory/{did}"));
                     }
-                    Ok((StatusCode::OK,json!({"id":did,"service":[{"id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example.org"}]})))
-                }).await;
-                assert_eq!(result.ok().map(|o| o.record), expected);
+                    Ok((StatusCode::OK, serde_json::to_vec(&doc)?))
+                })
+                .await;
+                assert_eq!(result.is_ok(), status == StatusCode::OK);
             }
         }
         Ok(())

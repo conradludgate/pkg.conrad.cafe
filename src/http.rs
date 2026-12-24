@@ -166,21 +166,25 @@ mod tests {
             StatusCode::NOT_FOUND
         );
         let job = q.claim(1)?.unwrap();
-        let result=pds::fetch_with(&job.hint.location,async |url| {
-            let body=match url.host_str().unwrap() {
-                "example.org"=>json!({"id":"did:web:example.org","service":[{
-                    "id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example.org"
-                }]}),
-                "pds.example.org"=>json!({"uri":uri,"cid":"newer","value":{"$type":"cafe.conrad.pkg.package","name":"foo","createdAt":"2026-01-01T00:00:00Z"}}),
-                _=>panic!("unexpected endpoint"),
+        let (doc, car) = crate::proof::tests::fixture(
+            &job.hint.location,
+            atproto_identity::key::KeyType::P256Private,
+        )
+        .await?;
+        let result = pds::fetch_with(&job.hint.location, async |url| {
+            let body = match url.host_str().unwrap() {
+                "example.org" => serde_json::to_vec(&doc)?,
+                "pds.example.org" => car.clone(),
+                _ => panic!("unexpected endpoint"),
             };
-            Ok((StatusCode::OK,body))
-        }).await;
+            Ok((StatusCode::OK, body))
+        })
+        .await;
         q.finish(job, result, 2)?;
         let (status, row) = handle(&router, &q, &sources, &req).await?;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(row["observation"]["record"]["cid"], "newer");
-        assert_eq!(row["verified"], false);
+        assert_eq!(row["observation"]["record"]["value"]["name"], "foo");
+        assert_eq!(row["verified"], true);
         Ok(())
     }
 }

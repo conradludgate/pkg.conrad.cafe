@@ -150,12 +150,12 @@ filtered Jetstream
         ↓
 durable refresh queue keyed by AT URI
         ↓
-direct PDS read and metadata index
+direct PDS proof, record validation and metadata index
         ↓
-on-demand repository verification
+on-demand artifact and attestation verification
 ```
 
-The [AppView](./appview.md) uses Jetstream only for discovery. A worker resolves the publisher and fetches the current record directly from its PDS. The index stores the resulting observation, including the CID returned by the PDS when the record exists. Stronger verification can be deferred until any of the following applies.
+The [AppView](./appview.md) uses Jetstream only for discovery. A worker resolves the publisher and requests a signed repository proof from its PDS. The index stores the proof and observation, including the record CID when present. Artifact and attestation verification can be deferred until any of the following applies.
 
 - a client requests it;
 - it participates in a vetting proof;

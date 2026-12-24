@@ -25,6 +25,7 @@ const CURSOR: TableDefinition<&str, u64> = TableDefinition::new("cursor");
 const JOBS: TableDefinition<&str, &str> = TableDefinition::new("jobs");
 const DUE: TableDefinition<(u64, &str), ()> = TableDefinition::new("due");
 const CURRENT: TableDefinition<&str, u64> = TableDefinition::new("current");
+const PROOFS: TableDefinition<(&str, u64), &[u8]> = TableDefinition::new("proofs");
 const HISTORY: TableDefinition<(&str, u64), &str> = TableDefinition::new("observations");
 
 const LEASE: u64 = 60;
@@ -51,7 +52,7 @@ pub struct Job {
 pub struct Observation {
     pub pds: String,
     pub fetched_at: u64,
-    // None means an explicit RecordNotFound from the resolved PDS.
+    pub proof: Option<crate::proof::Proof>,
     pub record: Option<Value>,
 }
 
@@ -81,6 +82,7 @@ impl Queue {
         tx.open_table(JOBS)?;
         tx.open_table(DUE)?;
         tx.open_table(CURRENT)?;
+        tx.open_table(PROOFS)?;
         tx.open_table(HISTORY)?;
         tx.commit()?;
         Ok(Self(db))
@@ -226,8 +228,32 @@ impl Queue {
             drop(current);
             let mut due = tx.open_table(DUE)?;
             due.remove((job.due, uri))?;
+            let mut result = result;
+            if let Ok(observation) = &result
+                && let Some(previous) = tx.open_table(CURRENT)?.get(uri)?
+            {
+                let history = tx.open_table(HISTORY)?;
+                let old: Observation = from_str(
+                    history
+                        .get((uri, previous.value()))?
+                        .context("missing observation")?
+                        .value(),
+                )?;
+                if let Some(prior) = old.proof
+                    && !observation.proof.as_ref().is_some_and(|next| {
+                        next.rev > prior.rev
+                            || (next.rev == prior.rev && next.commit == prior.commit)
+                    })
+                {
+                    result = Err(anyhow::anyhow!("older or conflicting repository snapshot"));
+                }
+            }
             match result {
                 Ok(observation) => {
+                    if let Some(proof) = &observation.proof {
+                        tx.open_table(PROOFS)?
+                            .insert((uri, job.hint.seq), proof.car.as_slice())?;
+                    }
                     tx.open_table(HISTORY)?
                         .insert((uri, job.hint.seq), to_string(&observation)?.as_str())?;
                     tx.open_table(CURRENT)?.insert(uri, job.hint.seq)?;
@@ -320,7 +346,7 @@ impl Queue {
         )?;
         let pending = tx.open_table(JOBS)?.get(uri)?.is_some();
         Ok(Some(
-            serde_json::json!({"uri":uri,"seq":seq.value(),"observation":row,"refreshOutstanding":pending,"verified":false}),
+            serde_json::json!({"uri":uri,"seq":seq.value(),"observation":row,"refreshOutstanding":pending,"verified":row.proof.is_some()}),
         ))
     }
 }
@@ -355,6 +381,7 @@ mod tests {
         Ok(Observation {
             pds: "https://pds.example.org".into(),
             fetched_at: 42,
+            proof: None,
             record,
         })
     }
@@ -478,6 +505,51 @@ mod tests {
         q.finish(job, success(None), 2)?;
         q.discover(&source(), 100, location(), 3)?;
         assert_eq!(q.claim(3)?.unwrap().hint.seq, 43);
+        Ok(())
+    }
+
+    #[test]
+    fn signed_history_rejects_rollback_and_conflicting_commits() -> Result<()> {
+        let q = queue();
+        let uri = location().uri();
+        for (seq, rev, commit) in [
+            (1, "3jui7kd2z2y2e", "a"),
+            (2, "3jui7kd2z2y2d", "b"),
+            (3, "3jui7kd2z2y2e", "c"),
+        ] {
+            q.discover(&source(), seq, location(), seq)?;
+            let mut observation = success(None)?;
+            observation.proof = Some(crate::proof::Proof {
+                commit: commit.into(),
+                rev: rev.into(),
+                key: "key".into(),
+                car: vec![1, 2, 3],
+            });
+            q.finish(q.claim(seq)?.unwrap(), Ok(observation), seq)?;
+            let row = q.record(&uri)?.unwrap();
+            assert_eq!(row["seq"], 1);
+            assert_eq!(row["verified"], true);
+            assert_eq!(row["refreshOutstanding"], seq != 1);
+        }
+        let tx = q.0.begin_read()?;
+        let proofs = tx.open_table(PROOFS)?;
+        assert_eq!(proofs.len()?, 1);
+        assert_eq!(proofs.get((uri.as_str(), 1))?.unwrap().value(), [1, 2, 3]);
+        Ok(())
+    }
+
+    #[test]
+    fn existing_observations_are_unverified() -> Result<()> {
+        let q = queue();
+        let uri = location().uri();
+        let tx = q.0.begin_write()?;
+        tx.open_table(CURRENT)?.insert(uri.as_str(), 1)?;
+        tx.open_table(HISTORY)?.insert(
+            (uri.as_str(), 1),
+            r#"{"pds":"https://example.org","fetched_at":42,"record":null}"#,
+        )?;
+        tx.commit()?;
+        assert_eq!(q.record(&uri)?.unwrap()["verified"], false);
         Ok(())
     }
 }

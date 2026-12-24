@@ -1,6 +1,7 @@
 mod discovery;
 mod http;
 mod pds;
+mod proof;
 mod queue;
 mod validation;
 

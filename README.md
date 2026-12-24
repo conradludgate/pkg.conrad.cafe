@@ -42,7 +42,8 @@ The repository DID is the package owner and auditor identity. Package records us
 
 Run `cargo run --locked` to start the [local AppView](./docs/appview.md). It
 uses Jetstream for discovery and queues direct PDS reads in an embedded redb
-database. The resulting observations are unverified.
+database. Workers check signed repository proofs and validate records against
+the embedded Lexicons. Trust and maturity decisions remain separate.
 
 ## Validation
 
