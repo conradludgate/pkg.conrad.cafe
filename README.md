@@ -38,6 +38,12 @@ Labels follow the AT Protocol labeler model rather than a separate package-owned
 
 The repository DID is the package owner and auditor identity. Package records use the package name as their record key; release, audit, and trust records use TIDs. The next schema revision will use canonical PURLs for package and release identity while retaining AT URIs and CIDs as record locations and cryptographic proof coordinates. Audits use AT Protocol strong references for criteria, allowing clients to verify the exact criterion record used.
 
+## AppView
+
+Run `cargo run --locked` to start the [local AppView](./docs/appview.md). It
+uses Jetstream for discovery and queues direct PDS reads in an embedded redb
+database. The resulting observations are unverified.
+
 ## Validation
 
 Run:

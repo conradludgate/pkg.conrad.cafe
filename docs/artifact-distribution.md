@@ -148,14 +148,14 @@ The low-cost ingestion path is:
 ```text
 filtered Jetstream
         ↓
-Rust event consumer
+durable refresh queue keyed by AT URI
         ↓
-metadata index
+direct PDS read and metadata index
         ↓
-lazy PDS hydration or repository verification
+on-demand repository verification
 ```
 
-Jetstream can filter by the package Lexicons and provides resumable, replayable JSON events. The consumer stores lightweight observations keyed by AT URI and CID. A record can be hydrated or strongly verified when:
+The [AppView](./appview.md) uses Jetstream only for discovery. A worker resolves the publisher and fetches the current record directly from its PDS. The index stores the resulting observation, including the CID returned by the PDS when the record exists. Stronger verification can be deferred until any of the following applies.
 
 - a client requests it;
 - it participates in a vetting proof;
