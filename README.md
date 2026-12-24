@@ -53,4 +53,4 @@ Run:
 node scripts/validate-lexicons.mjs
 ```
 
-This currently checks the repository's cross-Lexicon references and the invariants that are easy to accidentally break locally. Full Lexicon validation should be added when the implementation/runtime is selected.
+This checks local and cross-Lexicon references and record key declarations. Run `cargo test --locked` for record validation and AppView tests.

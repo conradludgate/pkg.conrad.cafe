@@ -23,12 +23,12 @@ for (const [id, lexicon] of lexicons) {
       throw new Error(`${id}#${defName}: unsupported record key type ${def.key}`);
     }
     walk(def, (value) => {
-      if (value?.type === "ref" && typeof value.ref === "string" && !value.ref.startsWith("#")) {
+      if (value?.type === "ref" && typeof value.ref === "string") {
         refs.push({ from: `${id}#${defName}`, ref: value.ref });
       }
       if (value?.type === "union" && Array.isArray(value.refs)) {
         for (const ref of value.refs) {
-          if (typeof ref === "string" && !ref.startsWith("#")) {
+          if (typeof ref === "string") {
             refs.push({ from: `${id}#${defName}`, ref });
           }
         }
@@ -38,14 +38,15 @@ for (const [id, lexicon] of lexicons) {
 }
 
 for (const { from, ref } of refs) {
-  const [targetId, targetDef] = ref.split("#");
+  const [targetId, targetDef = "main"] = ref.split("#");
+  const id = targetId || from.split("#")[0];
   if (externalRefs.has(ref)) continue;
-  if (!lexicons.has(targetId) || !lexicons.get(targetId).defs[targetDef]) {
+  if (!lexicons.has(id) || !Object.hasOwn(lexicons.get(id).defs, targetDef)) {
     throw new Error(`${from}: unresolved reference ${ref}`);
   }
 }
 
-console.log(`Validated ${files.length} Lexicons and ${refs.length} cross-Lexicon references.`);
+console.log(`Validated ${files.length} Lexicons and ${refs.length} local and external references.`);
 
 function walk(value, visit) {
   visit(value);
