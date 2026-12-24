@@ -29,6 +29,8 @@ scope and required evidence are described in the
 needed for separate audit, endorsement, and trust decisions, and explores
 reputation ranking, release maturation, decay, and maintenance health as tunable
 client policies. These proposals do not yet have complete Lexicon support.
+A [worked evaluation policy](./docs/evaluation-policy.md) shows how a client
+can decide whether to use a release and a separately published build recipe.
 
 The canonical package identity and PURL namespace design is documented in [`docs/package-identity.md`](./docs/package-identity.md). Native package identities use the custom `pkg.conrad.cafe` PURL type and retain the publisher's AT Protocol DID method, including both `did:plc` and `did:web` publishers.
 

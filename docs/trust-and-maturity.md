@@ -148,6 +148,13 @@ the policy and its version, evaluation time, evidence references, freshness and
 completeness limitations, and separate library/build coverage. Reproducing a
 historical result also requires its policy configuration and evidence snapshot.
 
+## Worked policy
+
+[When can a client use a release?](./evaluation-policy.md) follows one
+source release and a later build recipe through review, waiting, loss of
+auditor trust and a source violation. It proposes a conservative first
+policy and identifies which evidence a client needs to explain its decision.
+
 ## Implementation boundary
 
 First specify exact subjects, criterion binding, lifecycle semantics, and the
