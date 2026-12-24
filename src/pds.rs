@@ -140,6 +140,7 @@ pub(crate) async fn fetch_with(
                 && body["cid"].as_str().is_some_and(|s| !s.is_empty()),
             "unexpected getRecord response"
         );
+        crate::validation::check(hint, &body["value"])?;
         Some(json!({"uri":body["uri"],"cid":body["cid"],"value":body["value"]}))
     };
     Ok(Observation {
@@ -180,7 +181,7 @@ mod tests {
                 rkey: "foo".into(),
             };
             let uri = hint.uri();
-            let record = json!({"uri":uri,"cid":"current","value":{"$type":hint.collection}});
+            let record = json!({"uri":uri,"cid":"current","value":{"$type":hint.collection,"name":"foo","createdAt":"2026-01-01T00:00:00Z"}});
             for (status, body, expected) in [
                 (StatusCode::OK, record.clone(), Some(Some(record))),
                 (
@@ -196,7 +197,7 @@ mod tests {
                 ),
                 (
                     StatusCode::OK,
-                    json!({"uri":"wrong","cid":"other","value":{"$type":hint.collection}}),
+                    json!({"uri":"wrong","cid":"other","value":{"$type":hint.collection,"name":"foo","createdAt":"2026-01-01T00:00:00Z"}}),
                     None,
                 ),
             ] {

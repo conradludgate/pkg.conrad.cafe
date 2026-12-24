@@ -6,6 +6,8 @@ publish = false
 
 [dependencies]
 anyhow = "1"
+atproto-lexicon = { version = "0.15", default-features = false }
+atproto-record = { version = "0.15", default-features = false }
 futures-util = "0.3"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }

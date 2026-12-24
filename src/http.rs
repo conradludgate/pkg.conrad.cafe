@@ -171,7 +171,7 @@ mod tests {
                 "example.org"=>json!({"id":"did:web:example.org","service":[{
                     "id":"#atproto_pds","type":"AtprotoPersonalDataServer","serviceEndpoint":"https://pds.example.org"
                 }]}),
-                "pds.example.org"=>json!({"uri":uri,"cid":"newer","value":{"$type":"cafe.conrad.pkg.package"}}),
+                "pds.example.org"=>json!({"uri":uri,"cid":"newer","value":{"$type":"cafe.conrad.pkg.package","name":"foo","createdAt":"2026-01-01T00:00:00Z"}}),
                 _=>panic!("unexpected endpoint"),
             };
             Ok((StatusCode::OK,body))

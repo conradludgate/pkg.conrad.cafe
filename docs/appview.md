@@ -80,6 +80,7 @@ seconds. A fifth failure or expired final lease leaves a dead job.
 
 Observation history is local and grows without pruning. It can miss intermediate
 versions due to coalescing and bounded stream replay. There is no backfill or
-account reconciliation yet. The worker checks the URI, record type and presence
-of a CID. It does not verify content hashes, repository signatures or full
-Lexicons. These observations cannot establish trust, withdrawal or maturity.
+account reconciliation yet. The worker checks the record key and validates the
+record against the embedded package Lexicons, including strong reference
+syntax. The referenced records are not fetched as part of validation.
+Content hashes and repository signatures remain unchecked. These observations cannot establish trust, withdrawal or maturity.

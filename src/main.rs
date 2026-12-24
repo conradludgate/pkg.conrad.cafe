@@ -2,6 +2,7 @@ mod discovery;
 mod http;
 mod pds;
 mod queue;
+mod validation;
 
 use anyhow::{Context, Result};
 use queue::Queue;
