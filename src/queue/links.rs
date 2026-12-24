@@ -10,7 +10,8 @@ use super::{CURRENT, HISTORY, JOBS, Observation};
 // (record URI, record CID) -> latest observation of that version
 const VERSIONS: TableDefinition<(&str, &str), u64> = TableDefinition::new("versions");
 // (target, optional target CID, source URI) -> (source sequence, source CID)
-const INCOMING: TableDefinition<(&str, &str, &str), (u64, &str)> = TableDefinition::new("incoming");
+pub(super) const INCOMING: TableDefinition<(&str, &str, &str), (u64, &str)> =
+    TableDefinition::new("incoming");
 
 struct Link<'a> {
     kind: &'static str,
@@ -219,53 +220,7 @@ pub(super) fn incoming(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        discovery::{DEFAULT, Location, sources},
-        proof::Proof,
-        queue::Queue,
-    };
-    use redb::{Database, backends::InMemoryBackend};
-
-    fn db() -> Database {
-        Database::builder()
-            .create_with_backend(InMemoryBackend::new())
-            .unwrap()
-    }
-
-    fn location(name: &str) -> Location {
-        Location {
-            did: "did:web:example.org".into(),
-            collection: format!("cafe.conrad.pkg.{name}"),
-            rkey: "3jui7kd2z2y2e".into(),
-        }
-    }
-
-    fn observation(seq: u64, cid: &str, value: Value) -> Observation {
-        Observation {
-            pds: "https://example.org".into(),
-            fetched_at: seq,
-            proof: Some(Proof {
-                rev: format!("{seq:013}"),
-                commit: seq.to_string(),
-                key: "test".into(),
-                car: vec![],
-            }),
-            record: (!value.is_null()).then(|| json!({"cid":cid,"value":value})),
-        }
-    }
-
-    fn publish(q: &Queue, seq: u64, name: &str, cid: &str, mut value: Value) -> Result<()> {
-        let loc = location(name);
-        if !value.is_null() {
-            value["$type"] = json!(loc.collection);
-        }
-        q.discover(&sources(DEFAULT)?[0], seq, loc, seq)?;
-        q.finish(
-            q.claim(seq)?.unwrap(),
-            Ok(observation(seq, cid, value)),
-            seq,
-        )
-    }
+    use crate::queue::{Queue, fixtures::*};
 
     #[test]
     fn strong_links_follow_exact_verified_history_in_either_arrival_order() -> Result<()> {

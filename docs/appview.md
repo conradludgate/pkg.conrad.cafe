@@ -92,6 +92,43 @@ curl -G --data-urlencode "target=$release" --data-urlencode "cid=$cid" "$base/re
 The first startup with an existing database builds both indexes from local
 history. Refreshes update the indexes and the observation in one transaction.
 
+## Check direct grants for an audit
+
+`GET /trust` takes an audit `uri`, its exact `cid` and one or more `root`
+DIDs chosen by the caller. For example, use the URI and CID of an audit
+returned by `/references` and repeat `root` for each independent trust root.
+
+```sh
+curl -G "$base/trust" --data-urlencode "uri=$audit" --data-urlencode "cid=$cid" \
+  --data-urlencode 'root=did:web:alice.example' \
+  --data-urlencode 'root=did:web:bob.example'
+```
+
+An unknown audit version returns 404. The report identifies the auditor by
+the DID of the signed audit repository. Each distinct criterion URI and CID
+in the audit receives one result from the same local database snapshot.
+
+| Status | Meaning |
+| --- | --- |
+| `matched` | One root's current verified trust record names the auditor and pins this criterion. `grant` gives that record's URI and CID. |
+| `noDirectGrant` | No matching grant was found in the local index. Trust is never followed transitively. |
+| `grantPending` | Only grants with outstanding refreshes matched. |
+| `auditPending` | The current audit has an outstanding refresh. |
+| `historicalAudit` | The requested audit version is no longer current. |
+| `invalidCriterion` | The reference does not identify a criterion record by DID. |
+| `unresolvedCriterion` | The exact criterion version has no verified local observation. |
+
+An older verified criterion version can still match its exact pin. An edit
+or signed removal of a grant stops it matching as soon as the observation
+commits. Other roots can still supply a grant. Full audits, deltas and
+violations use the same grant check.
+
+This report only answers who granted which authority in the local snapshot.
+An empty criteria list supplies no evidence. The caller must still check its
+required criteria, scope, subject, feed freshness and applicable violations.
+A match cannot approve a release or recipe, and a missing audit cannot clear
+a known violation. See the [evaluation policy](./evaluation-policy.md).
+
 ## Delivery and evidence
 
 [Jetstream](https://bsky.network/docs/jetstream/) filters commits to the six

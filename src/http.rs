@@ -7,7 +7,7 @@ use hyper::{
 use hyper_util::rt::TokioIo;
 use matchit::Router;
 use serde_json::{Value, json};
-use std::{convert::Infallible, sync::Arc};
+use std::{collections::BTreeSet, convert::Infallible, sync::Arc};
 use tokio::net::TcpListener;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -18,6 +18,7 @@ enum Route {
     Records,
     Record,
     References,
+    Trust,
 }
 
 fn routes() -> Router<Route> {
@@ -29,6 +30,7 @@ fn routes() -> Router<Route> {
         ("/records", Route::Records),
         ("/record", Route::Record),
         ("/references", Route::References),
+        ("/trust", Route::Trust),
     ] {
         router.insert(path, route).unwrap();
     }
@@ -65,8 +67,10 @@ async fn handle<B>(
         return Ok((StatusCode::FORBIDDEN, Value::Null));
     }
     let sources = sources.clone();
+    let query = url::form_urlencoded::parse(req.uri().query().unwrap_or_default().as_bytes());
     let param = |name: &str| {
-        url::form_urlencoded::parse(req.uri().query().unwrap_or_default().as_bytes())
+        query
+            .clone()
             .find(|(k, _)| k == name)
             .map(|(_, v)| v.into_owned())
     };
@@ -74,18 +78,42 @@ async fn handle<B>(
     let uri = param("uri").unwrap_or_default();
     let target = param("target").unwrap_or_default();
     let cid = param("cid");
+    let roots: BTreeSet<_> = query
+        .filter(|(key, _)| key == "root")
+        .map(|(_, v)| v.into_owned())
+        .collect();
+    if route == Route::Trust
+        && (roots.is_empty() || roots.iter().any(|did| !crate::pds::valid_did(did)))
+    {
+        return Ok((
+            StatusCode::BAD_REQUEST,
+            json!({"error":"expected one or more root DIDs"}),
+        ));
+    }
     if route == Route::References && target.is_empty() {
         return Ok((StatusCode::BAD_REQUEST, json!({"error":"target required"})));
     }
     if matches!(route, Route::Record | Route::References) && cid.as_deref() == Some("") {
         return Ok((StatusCode::BAD_REQUEST, json!({"error":"empty cid"})));
     }
-    if matches!(route, Route::Retry | Route::Record) && uri.is_empty() {
+    if matches!(route, Route::Retry | Route::Record | Route::Trust) && uri.is_empty() {
         return Ok((StatusCode::BAD_REQUEST, json!({"error":"uri required"})));
     }
     queue
         .run(move |q| {
             let value = match route {
+                Route::Trust => {
+                    let Some(pin) = cid.as_deref().filter(|s| !s.is_empty()) else {
+                        return Ok((
+                            StatusCode::BAD_REQUEST,
+                            json!({"error":"audit cid required"}),
+                        ));
+                    };
+                    let Some(report) = q.trust(&roots, &uri, pin)? else {
+                        return Ok((StatusCode::NOT_FOUND, Value::Null));
+                    };
+                    report
+                }
                 Route::Status => {
                     let mut streams = Vec::new();
                     for source in sources.iter() {
@@ -156,6 +184,54 @@ pub async fn serve(queue: Arc<Queue>, sources: Arc<[Source]>) -> Result<()> {
 mod tests {
     use super::*;
     use crate::{discovery, pds};
+
+    #[tokio::test]
+    async fn trust_requires_explicit_roots_and_an_exact_verified_audit() -> Result<()> {
+        use crate::queue::fixtures::*;
+        let q = Arc::new(Queue::new(db())?);
+        let sources: Arc<[Source]> = discovery::sources(discovery::DEFAULT)?.into();
+        let router = routes();
+        let audit = location("audit").uri();
+        let criterion = json!({"uri":location("criterion").uri(),"cid":"c"});
+        publish(&q, 1, "criterion", "c", json!({}))?;
+        publish(
+            &q,
+            2,
+            "audit",
+            "a",
+            json!({"criteria":[criterion,{"uri":audit,"cid":"a"}]}),
+        )?;
+        let mut grant = location("trust");
+        grant.did = "did:web:root.org".into();
+        publish_at(
+            &q,
+            3,
+            grant,
+            "g",
+            json!({"subject":"did:web:example.org","criteria":[criterion]}),
+        )?;
+        let roots = "root=did:web:other.org&root=did:web:root.org";
+        for (params, expected) in [
+            ("cid=a", StatusCode::BAD_REQUEST),
+            ("root=bad&cid=a", StatusCode::BAD_REQUEST),
+            (roots, StatusCode::BAD_REQUEST),
+            ("root=did:web:root.org&cid=unknown", StatusCode::NOT_FOUND),
+        ] {
+            let req = Request::get(format!("/trust?uri={audit}&{params}"))
+                .header("Host", "localhost")
+                .body(())?;
+            assert_eq!(handle(&router, &q, &sources, &req).await?.0, expected);
+        }
+        let req = Request::get(format!("/trust?uri={audit}&cid=a&{roots}"))
+            .header("Host", "localhost")
+            .body(())?;
+        let (status, body) = handle(&router, &q, &sources, &req).await?;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["criteria"][0]["status"], "invalidCriterion");
+        assert_eq!(body["criteria"][1]["status"], "matched");
+        assert_eq!(body["criteria"][1]["grant"]["cid"], "g");
+        Ok(())
+    }
 
     #[tokio::test]
     async fn delete_hint_still_reads_current_pds_record() -> Result<()> {
