@@ -47,23 +47,35 @@ the published trust record cannot express it.
 - Require a full audit for each required criterion. A single authorized
   auditor is sufficient for each in this policy. Repeated records by the
   same auditor add no weight. Delta chains remain out of scope.
-- Check the grant and audit at evaluation time. Withdrawing a grant removes
-  that route to acceptance immediately. An independent audit can still
-  satisfy the requirement. A new grant can explicitly accept earlier audits
-  but starts a new period of continuous trust for ranking.
-- Accept a violation only from an issuer authorized for that subject kind
-  and criterion. An applicable violation blocks that subject even if another
-  authorized auditor approved it. A later positive audit cannot clear it.
+- Check grants and audits at evaluation time. Withdrawing a grant immediately removes
+  its authority for both positive audits and violations. Re-evaluate affected
+  decisions using the remaining grants. A new grant can explicitly accept
+  earlier audits but starts a new period of continuous trust for ranking.
+- An applicable violation from a currently authorized issuer blocks the
+  subject even if another authorized auditor approved it. A later positive
+  audit cannot clear it.
 
-For this policy, keep a known block until the original issuer explicitly
-withdraws the exact violation or the client records a local exception for
-that finding and subject. Removing a trust grant alone does not clear an
-existing block. Deleting a record without authenticated evidence of intent
-cannot serve as a withdrawal. These choices deliberately make it harder
-to clear a warning than to lose positive coverage.
+When an auditor loses their last grant for a subject kind and criterion,
+their findings remain in the history but no longer count toward that
+decision. A violation from another trusted issuer still blocks the subject.
+If the withdrawn grant also supplied the only qualifying audit, the client
+now lacks evidence to accept the subject.
+
+The issuer can also withdraw an individual violation, or the client can
+record a local exception for that finding and subject. Deleting a record
+without authenticated evidence of intent cannot serve as a withdrawal.
 
 An endorsement can move a candidate up a discovery list. No number of
 endorsements satisfies an audit requirement or changes who can issue one.
+
+## Effect on locked dependencies
+
+A trust change invalidates affected policy decisions immediately. It does
+not rewrite a lockfile, trigger dependency resolution or download a package.
+A locked build keeps its pinned versions and digests. Policy can still
+prevent use of a pinned dependency if it loses required audit coverage.
+A previously blocked alternative can be selected only when a resolver
+runs and the alternative passes all remaining checks.
 
 ## How old is the release?
 
@@ -110,8 +122,9 @@ recipe for unchanged source is a separate choice.
 The policy names the feeds needed to check for withdrawals and violations,
 and the maximum acceptable age of their last verified synchronization.
 A gap in one of those feeds makes a positive decision incomplete. Preserve
-known blocks during a gap. An unsupported version range on a potentially
-applicable violation leaves its applicability unknown.
+known blocks during a gap unless their authority has been withdrawn.
+An unsupported version range on a potentially applicable violation leaves
+its applicability unknown.
 
 A cached decision includes the action, exact subjects, policy version and
 configuration, evaluation time, evidence references, observation times,
@@ -135,8 +148,10 @@ representing 24 hours.
 | 21 | The client withdraws its only grant to the recipe auditor | Accepted | Insufficient evidence |
 | 22 | The recipe waiting period elapses | Accepted | Insufficient evidence |
 | 23 | Another directly trusted auditor supplies a full audit of B | Accepted | Accepted |
-| 24 | A trusted source violation applies to A | Blocked | Accepted independently |
+| 24 | A second trusted source auditor reports a violation against A | Blocked | Accepted independently |
+| 25 | The client withdraws its only grant to the second auditor | Accepted | Accepted |
 
 On day 24 the client blocks the combined action because it requires both
-subjects. The recipe's own review remains visible. Replacing B with a new
-recipe starts a new recipe clock and cannot resolve the source violation.
+subjects. Replacing B cannot resolve the source violation. On day 25 the
+original source audit still qualifies and no other block applies. A and B
+are eligible again. A client locked to an older release stays on it.
