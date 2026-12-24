@@ -9,6 +9,10 @@
         "type": "object",
         "required": ["package", "version", "source", "createdAt"],
         "properties": {
+          "purl": {
+            "type": "string",
+            "maxLength": 2048
+          },
           "package": {
             "type": "string",
             "format": "at-uri",

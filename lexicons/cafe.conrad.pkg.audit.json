@@ -14,7 +14,10 @@
             "refs": [
               "#full",
               "#delta",
-              "#violation"
+              "#violation",
+              "#library",
+              "#build",
+              "#buildViolation"
             ]
           },
           "criteria": {
@@ -72,6 +75,44 @@
         "requirement": {
           "type": "string",
           "maxLength": 512
+        }
+      }
+    },
+    "library": {
+      "type": "object",
+      "required": ["purl", "integrity"],
+      "properties": {
+        "purl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "integrity": {
+          "type": "ref",
+          "ref": "cafe.conrad.pkg.defs#integrity"
+        },
+        "release": {
+          "type": "ref",
+          "ref": "com.atproto.repo.strongRef"
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "required": ["build"],
+      "properties": {
+        "build": {
+          "type": "ref",
+          "ref": "com.atproto.repo.strongRef"
+        }
+      }
+    },
+    "buildViolation": {
+      "type": "object",
+      "required": ["build"],
+      "properties": {
+        "build": {
+          "type": "ref",
+          "ref": "com.atproto.repo.strongRef"
         }
       }
     }

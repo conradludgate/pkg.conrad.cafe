@@ -117,4 +117,25 @@ mod tests {
         value["name"] = json!("é".repeat(65));
         assert!(check(&loc, &value).is_err());
     }
+
+    #[test]
+    fn explicit_audits_require_immutable_subjects() -> Result<()> {
+        let audit = location("audit");
+        let mut record =
+            json!({"$type":audit.collection,"createdAt":"2026-01-01T00:00:00Z","criteria":[]});
+        for name in ["library", "build", "buildViolation"] {
+            let mut subject = json!({"$type":format!("cafe.conrad.pkg.audit#{name}")});
+            record["subject"] = subject.clone();
+            assert!(check(&audit, &record).is_err());
+            if name == "library" {
+                subject["purl"] = json!("pkg:cargo/example@1.2.3");
+                subject["integrity"] = json!({"algorithm":"sha256","digest":"a".repeat(64)});
+            } else {
+                subject["build"] = json!({"uri":location("build").uri(),"cid":"bafyreid2ytrm2zy5k7fyeau2wzjqjzne7d6ibm5yodvkl2e5gro24mpshe"});
+            }
+            record["subject"] = subject;
+            check(&audit, &record)?;
+        }
+        Ok(())
+    }
 }

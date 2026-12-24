@@ -135,7 +135,9 @@ The PURL remains stable if the record is copied or indexed elsewhere. The strong
 
 ## Schema migration
 
-The current draft Lexicons predate this decision: releases reference package records by AT URI, builds reference releases only by strong reference, and audit subjects already use PURL-like strings. The next schema revision should:
+Release records can carry a versioned `purl` alongside their package AT URI.
+Library reviews use that identity and a digest. Builds pin release records
+by strong reference. Remaining schema work includes the following steps.
 
 - add required canonical `purl` fields to package and release records;
 - use PURLs for package and release subjects throughout builds and audits;

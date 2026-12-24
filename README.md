@@ -36,7 +36,7 @@ The canonical package identity and PURL namespace design is documented in [`docs
 
 Labels follow the AT Protocol labeler model rather than a separate package-owned label record. Publishers can issue labels for their own packages, and independent services can issue labels for the same subjects. Clients decide which labeler DIDs they trust; publisher and third-party labels use the same issuer model.
 
-The repository DID is the package owner and auditor identity. Package records use the package name as their record key; release, audit, and trust records use TIDs. The next schema revision will use canonical PURLs for package and release identity while retaining AT URIs and CIDs as record locations and cryptographic proof coordinates. Audits use AT Protocol strong references for criteria, allowing clients to verify the exact criterion record used.
+The repository DID is the package owner and auditor identity. Package records use the package name as their record key; release, audit, and trust records use TIDs. Release records can include a canonical PURL alongside the package AT URI. Library reviews bind the PURL and archive digest. Recipe reviews pin the exact build record. Audits use AT Protocol strong references for criteria, allowing clients to verify the exact criterion record used.
 
 ## AppView
 

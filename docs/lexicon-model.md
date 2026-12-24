@@ -4,7 +4,7 @@ The `cafe.conrad.pkg` Lexicons describe package metadata and attestations. They 
 
 The repository containing a record is the author of that record. A package publisher therefore publishes package and release records from its own AT Protocol repository, while an auditor publishes audits from its own repository.
 
-Canonical package and release identity will use PURLs in the next schema revision. Native identities use the `pkg.conrad.cafe` PURL type with a publisher namespace derived from either `did:plc` or `did:web`. See [Package identity](./package-identity.md) for the encoding and the distinction between subject identity, record location, and exact proof references.
+A release can carry its canonical PURL alongside its mutable package reference. Native identities use the `pkg.conrad.cafe` PURL type with a publisher namespace derived from either `did:plc` or `did:web`. See [Package identity](./package-identity.md) for the encoding and the distinction between subject identity, record location, and exact proof references.
 
 ## Lexicon family
 
@@ -57,6 +57,7 @@ Example:
 {
   "$type": "cafe.conrad.pkg.release",
   "package": "at://did:plc:publisher/cafe.conrad.pkg.package/tokio",
+  "purl": "pkg:cargo/tokio@1.48.0",
   "version": "1.48.0",
   "source": {
     "url": "https://registry.example/v2/publisher/tokio/manifests/sha256:abc123...",
@@ -212,22 +213,35 @@ recipe does not invalidate coverage of unchanged library source, but coverage of
 the old recipe does not approve the replacement. A library delta audit cannot
 serve as a build delta audit.
 
-The current draft audit subjects below describe package releases only. The next
-schema revision must add explicit library and build subject distinctions and
-their immutable evidence bindings. Until that revision, package audit coverage
-must not be presented as build audit coverage.
+### Exact audit subjects
 
-### Current draft subjects
+An auditor publishes a `cafe.conrad.pkg.audit` record under a TID key. Its
+`subject` is an open union. Each object carries its own `$type`. A full
+library review binds the versioned PURL and source archive integrity. If the
+review also relies on a particular release record, include its strong reference
+in `release`. The following example shows the subject alone.
 
-`cafe.conrad.pkg.audit` is authored by the auditor DID. It uses a TID record key and has three subject variants:
-
-```text
-full       a complete audit of a package/version
-delta      an audit of the transition from one version to another
-violation  a negative statement about a package/version range
+```json
+{
+  "$type": "cafe.conrad.pkg.audit#library",
+  "purl": "pkg:cargo/example@1.2.3",
+  "integrity": {
+    "algorithm": "sha256",
+    "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }
+}
 ```
 
-The `subject` field is an open union. Because union variants are object definitions within the audit Lexicon, each subject includes a `$type` discriminator.
+A `cafe.conrad.pkg.audit#build` subject requires a `build` strong reference.
+The pinned record binds the recipe and its release reference. Use
+`cafe.conrad.pkg.audit#buildViolation` with the same field for a negative
+finding on that recipe. Neither statement covers the release itself.
+
+### Package audit subjects
+
+The package-oriented variants below describe a full review, a transition or
+a violation over a version range. A `#full` subject has no required archive
+binding. Free-form metadata cannot substitute for `#library` integrity.
 
 ### Full audit
 
