@@ -1,9 +1,11 @@
 //! One pending refresh per AT URI. Schedule entries are wakeup times for both
 //! delayed jobs and running jobs whose worker may have disappeared.
+mod coverage;
 #[cfg(test)]
 pub(crate) mod fixtures;
 mod links;
 mod trust;
+pub(crate) use trust::Pin;
 
 use anyhow::{Context, Result};
 use redb::{

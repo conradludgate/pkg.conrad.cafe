@@ -89,7 +89,7 @@ curl -G --data-urlencode "target=$release" --data-urlencode "cid=$cid" "$base/re
   package strings or auditor DIDs. No version range matching, PURL
   normalization or trust evaluation is performed.
 
-The first startup with an existing database builds both indexes from local
+The first startup with an existing database builds missing indexes from local
 history. Refreshes update the indexes and the observation in one transaction.
 
 ## Check direct grants for an audit
@@ -128,6 +128,59 @@ An empty criteria list supplies no evidence. The caller must still check its
 required criteria, scope, subject, feed freshness and applicable violations.
 A match cannot approve a release or recipe, and a missing audit cannot clear
 a known violation. See the [evaluation policy](./evaluation-policy.md).
+
+## Check audit coverage
+
+Use `GET /coverage` for one pinned release or build and one required
+criterion. Supply the roots authorized for that particular kind of review.
+For instance, given the URI and CID of a release and a criterion, run
+
+```sh
+curl -G "$base/coverage" \
+  --data-urlencode "uri=$release" --data-urlencode "cid=$release_cid" \
+  --data-urlencode "criterion=$criterion" --data-urlencode "criterionCid=$criterion_cid" \
+  --data-urlencode 'root=did:web:alice.example'
+```
+
+Repeat `root` to accept direct grants from multiple roots. For a recipe, pass
+the build URI and CID and the roots and criterion for recipe review. A client
+that needs both subjects must check them separately. The server reads one
+local snapshot per request and returns 404 for an unknown subject pin.
+
+| Status | Local evidence |
+| --- | --- |
+| `blocked` | An authorized violation applies, or the selected publisher has conflicting source digest claims for the release PURL. |
+| `insufficientEvidence` | A required binding, criterion or current authorized review is missing, the subject refresh is outstanding, or a relevant range cannot be interpreted. |
+| `covered` | At least one current directly authorized review matches, with no known block or gap in these checks. |
+
+Inspect `reviews`, `blocks` and `gaps` for the evidence and reasons. A known
+block takes precedence over positive reviews. The server retains negative
+findings after audit edits and deletions because disappearance alone does
+not establish withdrawal. Losing the last applicable grant removes that
+auditor's authority over both reviews and violations. A pending grant refresh
+cannot supply a positive review or clear a violation.
+
+The evaluator supports these bindings.
+
+- **Source** requires a release PURL, the publisher's package URI, and an
+  archive integrity value using `sha256` and 64 lowercase hex digits. A
+  `#library` audit must match the PURL and digest plus any release pin it
+  supplies. A package-only `#full` or delta cannot establish this coverage.
+- **Recipe** requires a `#build` audit pinning that build URI and CID, the
+  verified release it references, and supported source and external recipe
+  digests. A `#buildViolation` applies only to its pinned build.
+- **Identity** supports simple Cargo and native PURLs with ASCII alphanumeric
+  names, hyphens and underscores, and SemVer versions without build metadata.
+  The version must equal the release field. Native names and namespaces must
+  match the package key and publisher DID. External registry ownership is
+  outside this check.
+- **Ranges** use Cargo version requirements for `#violation` records naming
+  the unversioned Cargo PURL. Unsupported ranges and native range semantics
+  leave applicability unknown.
+
+Coverage describes metadata held by this AppView. It does not verify the
+artifact bytes, establish feed completeness, apply maturity thresholds or
+approve installation. No requests to registries or PDSs run during evaluation.
 
 ## Delivery and evidence
 

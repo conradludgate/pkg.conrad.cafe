@@ -1,4 +1,8 @@
-use crate::{discovery::Source, now, queue::Queue};
+use crate::{
+    discovery::Source,
+    now,
+    queue::{Pin, Queue},
+};
 use anyhow::Result;
 use http_body_util::Full;
 use hyper::{
@@ -19,6 +23,7 @@ enum Route {
     Record,
     References,
     Trust,
+    Coverage,
 }
 
 fn routes() -> Router<Route> {
@@ -31,6 +36,7 @@ fn routes() -> Router<Route> {
         ("/record", Route::Record),
         ("/references", Route::References),
         ("/trust", Route::Trust),
+        ("/coverage", Route::Coverage),
     ] {
         router.insert(path, route).unwrap();
     }
@@ -78,11 +84,21 @@ async fn handle<B>(
     let uri = param("uri").unwrap_or_default();
     let target = param("target").unwrap_or_default();
     let cid = param("cid");
+    let criterion = Pin {
+        uri: param("criterion").unwrap_or_default(),
+        cid: param("criterionCid").unwrap_or_default(),
+    };
+    if route == Route::Coverage && (criterion.uri.is_empty() || criterion.cid.is_empty()) {
+        return Ok((
+            StatusCode::BAD_REQUEST,
+            json!({"error":"criterion and criterionCid required"}),
+        ));
+    }
     let roots: BTreeSet<_> = query
         .filter(|(key, _)| key == "root")
         .map(|(_, v)| v.into_owned())
         .collect();
-    if route == Route::Trust
+    if matches!(route, Route::Trust | Route::Coverage)
         && (roots.is_empty() || roots.iter().any(|did| !crate::pds::valid_did(did)))
     {
         return Ok((
@@ -96,20 +112,33 @@ async fn handle<B>(
     if matches!(route, Route::Record | Route::References) && cid.as_deref() == Some("") {
         return Ok((StatusCode::BAD_REQUEST, json!({"error":"empty cid"})));
     }
-    if matches!(route, Route::Retry | Route::Record | Route::Trust) && uri.is_empty() {
+    if matches!(
+        route,
+        Route::Retry | Route::Record | Route::Trust | Route::Coverage
+    ) && uri.is_empty()
+    {
         return Ok((StatusCode::BAD_REQUEST, json!({"error":"uri required"})));
     }
     queue
         .run(move |q| {
             let value = match route {
-                Route::Trust => {
+                Route::Trust | Route::Coverage => {
                     let Some(pin) = cid.as_deref().filter(|s| !s.is_empty()) else {
-                        return Ok((
-                            StatusCode::BAD_REQUEST,
-                            json!({"error":"audit cid required"}),
-                        ));
+                        return Ok((StatusCode::BAD_REQUEST, json!({"error":"cid required"})));
                     };
-                    let Some(report) = q.trust(&roots, &uri, pin)? else {
+                    let result = if route == Route::Trust {
+                        q.trust(&roots, &uri, pin)?
+                    } else {
+                        q.coverage(
+                            &roots,
+                            &Pin {
+                                uri,
+                                cid: pin.to_owned(),
+                            },
+                            &criterion,
+                        )?
+                    };
+                    let Some(report) = result else {
                         return Ok((StatusCode::NOT_FOUND, Value::Null));
                     };
                     report
@@ -184,6 +213,34 @@ pub async fn serve(queue: Arc<Queue>, sources: Arc<[Source]>) -> Result<()> {
 mod tests {
     use super::*;
     use crate::{discovery, pds};
+
+    #[tokio::test]
+    async fn coverage_requires_pinned_subject_and_criterion() -> Result<()> {
+        use crate::queue::fixtures::*;
+        let q = Arc::new(Queue::new(db())?);
+        let sources: Arc<[Source]> = discovery::sources(discovery::DEFAULT)?.into();
+        let router = routes();
+        publish(&q, 1, "release", "r", json!({}))?;
+        let uri = location("release").uri();
+        let criterion = location("criterion").uri();
+        let query = format!("/coverage?uri={uri}&root=did:web:root.org&criterion={criterion}");
+        for (params, expected) in [
+            ("cid=r", StatusCode::BAD_REQUEST),
+            ("criterionCid=c", StatusCode::BAD_REQUEST),
+            ("criterionCid=c&cid=absent", StatusCode::NOT_FOUND),
+            ("criterionCid=c&cid=r", StatusCode::OK),
+        ] {
+            let req = Request::get(format!("{query}&{params}"))
+                .header("Host", "localhost")
+                .body(())?;
+            let (status, body) = handle(&router, &q, &sources, &req).await?;
+            assert_eq!(status, expected);
+            if status == StatusCode::OK {
+                assert_eq!(body["status"], "insufficientEvidence");
+            }
+        }
+        Ok(())
+    }
 
     #[tokio::test]
     async fn trust_requires_explicit_roots_and_an_exact_verified_audit() -> Result<()> {

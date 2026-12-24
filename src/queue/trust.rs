@@ -10,15 +10,15 @@ use serde_json::{Value, from_str, json};
 
 use super::{CURRENT, HISTORY, JOBS, Observation, Queue, links};
 
-#[derive(Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
-struct Pin {
-    uri: String,
-    cid: String,
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Pin {
+    pub uri: String,
+    pub cid: String,
 }
 
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
-enum Status {
+pub(super) enum Status {
     HistoricalAudit,
     AuditPending,
     InvalidCriterion,
@@ -97,6 +97,20 @@ impl Finding {
     fn needs_grant(&self) -> bool {
         matches!(self.status, Status::NoDirectGrant | Status::GrantPending)
     }
+}
+
+pub(super) fn direct_grant(
+    tx: &redb::ReadTransaction,
+    roots: &BTreeSet<String>,
+    auditor: &str,
+    criterion: &Pin,
+) -> Result<Status> {
+    let mut finding = Finding {
+        criterion: criterion.clone(),
+        status: Status::NoDirectGrant,
+    };
+    match_grants(tx, roots, auditor, std::slice::from_mut(&mut finding))?;
+    Ok(finding.status)
 }
 
 fn match_grants(

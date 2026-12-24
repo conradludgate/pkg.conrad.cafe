@@ -1168,6 +1168,7 @@ dependencies = [
  "matchit",
  "redb",
  "reqwest",
+ "semver",
  "serde",
  "serde_json",
  "tokio",

@@ -13,6 +13,11 @@ const VERSIONS: TableDefinition<(&str, &str), u64> = TableDefinition::new("versi
 pub(super) const INCOMING: TableDefinition<(&str, &str, &str), (u64, &str)> =
     TableDefinition::new("incoming");
 
+// Unlike current backlinks, negative findings and conflicting release
+// claims must remain discoverable after an edit or deletion.
+pub(super) const EVIDENCE: TableDefinition<(&str, &str, &str), u64> =
+    TableDefinition::new("subject_evidence");
+
 struct Link<'a> {
     kind: &'static str,
     target: &'a str,
@@ -34,6 +39,7 @@ fn links<'a>(value: &'a Value) -> Vec<Link<'a>> {
     match ty {
         "cafe.conrad.pkg.release" => {
             add("package", &value["package"], None);
+            add("identity", &value["purl"], None);
             if let Some(deps) = value["dependencies"].as_array() {
                 for dep in deps {
                     add("dependency", &dep["package"], None);
@@ -55,6 +61,17 @@ fn links<'a>(value: &'a Value) -> Vec<Link<'a>> {
                 add("auditor", subject, None);
             } else {
                 match subject["$type"].as_str() {
+                    Some("cafe.conrad.pkg.audit#library") => {
+                        add("library", &subject["purl"], None);
+                        let release = &subject["release"];
+                        add("release", &release["uri"], Some(&release["cid"]));
+                    }
+                    Some(
+                        "cafe.conrad.pkg.audit#build" | "cafe.conrad.pkg.audit#buildViolation",
+                    ) => {
+                        let build = &subject["build"];
+                        add("build", &build["uri"], Some(&build["cid"]));
+                    }
                     Some("cafe.conrad.pkg.audit#full") => {
                         add("full", &subject["package"]["purl"], None)
                     }
@@ -80,9 +97,10 @@ fn verified_record(row: &Observation) -> Option<&Value> {
 }
 
 pub(super) fn init(tx: &WriteTransaction) -> Result<()> {
-    if tx.list_tables()?.any(|t| t.name() == VERSIONS.name()) {
+    if tx.list_tables()?.any(|t| t.name() == EVIDENCE.name()) {
         return Ok(());
     }
+    tx.open_table(EVIDENCE)?;
     tx.open_table(VERSIONS)?;
     tx.open_table(INCOMING)?;
     let current = tx.open_table(CURRENT)?;
@@ -101,9 +119,13 @@ pub(super) fn init(tx: &WriteTransaction) -> Result<()> {
 fn index(tx: &WriteTransaction, uri: &str, seq: u64, record: &Value, active: bool) -> Result<()> {
     let cid = record["cid"].as_str().context("missing verified CID")?;
     tx.open_table(VERSIONS)?.insert((uri, cid), seq)?;
-    if active {
-        let mut incoming = tx.open_table(INCOMING)?;
-        for link in links(&record["value"]) {
+    let mut incoming = tx.open_table(INCOMING)?;
+    let mut evidence = tx.open_table(EVIDENCE)?;
+    for link in links(&record["value"]) {
+        if matches!(link.kind, "identity" | "library" | "build" | "violation") {
+            evidence.insert((link.target, uri, cid), seq)?;
+        }
+        if active {
             incoming.insert((link.target, "", uri), (seq, cid))?;
             if let Some(pin) = link.cid {
                 incoming.insert((link.target, pin, uri), (seq, cid))?;
@@ -182,7 +204,7 @@ pub(super) fn outgoing(tx: &ReadTransaction, row: &Observation) -> Result<Vec<Va
         if let Some(cid) = link.cid {
             item["cid"] = json!(cid);
         }
-        if matches!(link.kind, "package" | "release" | "criterion") {
+        if matches!(link.kind, "package" | "release" | "criterion" | "build") {
             item["resolution"] = json!(resolve(tx, &link)?);
         }
         result.push(item);
