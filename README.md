@@ -23,6 +23,11 @@ and enforce local sharing rules without indexing package versions.
 
 The record shapes and example objects are documented in [`docs/lexicon-model.md`](./docs/lexicon-model.md).
 
+The proposed [crates.io adapter](./docs/crates-io.md) indexes external releases
+without creating AT Protocol records for them. It preserves the original
+`.crate` bytes and compiles Cargo declarations into
+[typed facts for a shared feature ruleset](./docs/cargo-dependencies.md).
+
 Library audits and build audits have separate subjects and coverage. Reviewing a
 source release does not approve independently published build recipes, and
 reviewing a build recipe does not establish a library source audit. The intended

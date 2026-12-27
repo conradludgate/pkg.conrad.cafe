@@ -104,6 +104,10 @@ pkg:cargo/tokio@1.48.0
 
 An AT Protocol record that makes a claim about that Cargo release should retain the Cargo PURL. Publishing a record does not grant its author ownership of the external ecosystem identity.
 
+The proposed [crates.io adapter](./crates-io.md) pairs that PURL with the
+registry's archive checksum. Registry observations have their own provenance.
+Only relationships to actual AT Protocol records use AT URIs and record CIDs.
+
 A publisher-owned native package may also expose ecosystem aliases:
 
 ```json

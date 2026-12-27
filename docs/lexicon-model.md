@@ -100,6 +100,10 @@ Build recipes are separate records. This keeps the release identity independent 
 
 ### Dependency
 
+The current pair below describes a requirement for discovery. The proposed
+[Cargo dependency model](./cargo-dependencies.md) preserves conditional edges,
+feature requests and aliases as facts scoped to a build definition.
+
 ```json
 {
   "package": "pkg:cargo/bytes",
@@ -134,6 +138,9 @@ Example:
 ```
 
 The `release` strong reference binds the recipe to one exact release record. The `buildSystem` field is deliberately open-ended; new build systems should not require a Lexicon change merely to be named.
+
+The proposed [external release binding](./crates-io.md#builds-and-audits)
+would also allow recipes for crates.io releases that have no AT URI.
 
 ## Labels and independent assertions
 
