@@ -1,5 +1,8 @@
 # When can a client use a release?
 
+The [dependency firewall](./dependency-firewall.md) shows how an organisation
+could apply these decisions to search, resolution, downloads and locked builds.
+
 Consider a dependency that has been available for a year. Today someone
 publishes a new recipe for building it. Should an automated update accept
 the recipe immediately?

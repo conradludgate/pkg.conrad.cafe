@@ -5,6 +5,10 @@ owns the redb file and runs discovery, four workers and a Hyper HTTP/1 service
 with matchit routes. Set `PKG_PORT` to change the default loopback port of 8787.
 The API is for trusted local users. Keep it off public networks.
 
+The [Pantry overlay design](./overlays.md) describes a separate deployment
+model for private Spaces and upstream queries. This server has no Space
+authentication, tenant isolation or dependency firewall.
+
 ## Discovery sources
 
 By default the AppView connects to Bluesky US East over XRPC. Set

@@ -1,10 +1,22 @@
-# cafe.conrad.pkg
+# Pantry
 
-Package metadata and vetting records for AT Protocol.
+Know what goes into your software.
+
+Pantry is a decentralised package registry project built on AT Protocol.
+It brings together package metadata, build recipes and independent reviews.
+A recipe describes how to build software and which dependencies to resolve.
+The software bill of materials (SBOM) is the ingredients list for a particular
+build, recording the components, versions and digests actually used.
+
+The [local AppView](./docs/appview.md) indexes public records and checks audit
+coverage. The proposed [Spaces and AppView overlays](./docs/overlays.md) let
+teams combine private records with public evidence. An organisation could use
+a [dependency firewall](./docs/dependency-firewall.md) to control what its
+developers and CI can discover, resolve, download and use.
 
 ## Lexicons
 
-The initial Lexicon family lives in [`lexicons/`](./lexicons):
+Pantry uses the `cafe.conrad.pkg` protocol namespace. The initial Lexicon family lives in [`lexicons/`](./lexicons):
 
 - `cafe.conrad.pkg.package` — mutable package identity and display metadata.
 - `cafe.conrad.pkg.release` — a published version and its source artifact.
