@@ -60,7 +60,7 @@ Example:
   "purl": "pkg:cargo/tokio@1.48.0",
   "version": "1.48.0",
   "source": {
-    "url": "https://registry.example/v2/publisher/tokio/manifests/sha256:abc123...",
+    "url": "https://registry.example/v2/publisher/tokio/blobs/sha256:abc123...",
     "integrity": {
       "algorithm": "sha256",
       "digest": "abc123..."
@@ -123,7 +123,7 @@ Example:
   "buildSystem": "cargo",
   "root": ".",
   "recipe": {
-    "url": "https://registry.example/v2/publisher/tokio-cargo/manifests/sha256:def456...",
+    "url": "https://registry.example/v2/publisher/tokio-cargo/blobs/sha256:def456...",
     "integrity": {
       "algorithm": "sha256",
       "digest": "def456..."
@@ -136,6 +136,11 @@ Example:
 The `release` strong reference binds the recipe to one exact release record. The `buildSystem` field is deliberately open-ended; new build systems should not require a Lexicon change merely to be named.
 
 ## Labels and independent assertions
+
+Package labels can express concerns about a publisher or release. The proposed
+[content moderation model](./content-moderation.md) lets a peer enforce a finding
+about exact bytes using only their digest. A record CID identifies the metadata
+and cannot stand in for the digest of a referenced archive.
 
 Labels use one issuer model regardless of who publishes them. A package publisher, an organisation, a security service, or a community project can issue a label for any package, release, or build. There is no separate publisher-label versus third-party-label schema.
 

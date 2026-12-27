@@ -15,7 +15,11 @@ The initial Lexicon family lives in [`lexicons/`](./lexicons):
 - `cafe.conrad.pkg.trust` — which auditor DIDs a repository accepts for criteria.
 - `cafe.conrad.pkg.vetDefs` — shared package-subject and audit-kind definitions.
 
-The artifact distribution model is documented in [`docs/artifact-distribution.md`](./docs/artifact-distribution.md). The AppView is intended to index metadata and verification state, while OCI registries and optional content-addressed mirrors store the bytes.
+The AppView indexes metadata and verification state. The proposed
+[artifact distribution model](./docs/artifact-distribution.md) lets independent
+caches pin OCI artifacts and find peers that still have the bytes if the origin
+disappears. Peers can subscribe to [digest-based moderation lists](./docs/content-moderation.md)
+and enforce local sharing rules without indexing package versions.
 
 The record shapes and example objects are documented in [`docs/lexicon-model.md`](./docs/lexicon-model.md).
 

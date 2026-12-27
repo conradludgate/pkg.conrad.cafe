@@ -71,10 +71,17 @@ source artifact ─┼── Bazel recipe
                  └── SBOM or provenance
 ```
 
-Each referrer has its own digest and a `subject` pointing to the source artifact digest. A registry can then answer:
+Keep the manifest digest separate from each layer digest. The source audit
+identifies the exact archive bytes, including their compression. A registry
+reference by manifest digest retrieves the manifest, whose descriptors identify
+the blobs. Adding a recipe layer changes the manifest while the source archive
+can retain its digest.
+
+Each referrer has its own digest and a `subject` pointing to the source manifest.
+A registry can then answer the following question.
 
 ```text
-What artifacts refer to sha256:SOURCE?
+What artifacts refer to sha256:SOURCE_MANIFEST?
 ```
 
 This allows a third party to add a Bazel recipe, SBOM, signature, or reproducibility result without republishing the source archive. OCI 1.1 defines `subject`, `artifactType`, and the referrers API for this relationship.
@@ -114,6 +121,51 @@ referrers-unavailable
 The AppView is only a consumer of this evidence. It does not host the OCI registry, authorize uploads, or participate in trusted-publishing authentication. Publishers configure trusted publishing independently with their chosen registry and CI provider. The AppView resolves the release or build's registry reference, discovers attached evidence where possible, verifies it, and indexes the result.
 
 The digest remains authoritative throughout. A registry URL, tag, provenance label, or publisher claim must never replace verification that the retrieved artifact and attestation subject match the declared digest.
+
+## Read-through caches and peer discovery
+
+The proposed cache runs independently of the [AppView](./appview.md). A package
+client resolves a release or recipe to an expected digest using authenticated
+metadata. From there the cache can serve arbitrary content by digest. A peer
+needs no package index, publisher account or knowledge of version ranges.
+The current AppView implements metadata lookup and audit coverage only.
+
+1. Check [local moderation policy](./content-moderation.md) before fetching.
+   Look for a verified local copy under the algorithm and digest.
+2. On a miss, try the publisher's locator, configured mirrors or peers advertising
+   the digest. A stale advertisement or a missing origin can be skipped.
+3. Stage bytes privately with a size limit. Verify the expected digest and any
+   declared size before making the object available. Discard mismatches and try
+   another provider. Never replace the expected digest with one supplied by a peer.
+4. Recheck policy before committing the download, advertising or serving it.
+   The receiving client independently verifies the bytes against its original pin.
+
+An initial implementation could expose HTTP reads by digest and use configured
+mirrors. Independent providers could later publish expiring advertisements
+containing a digest, retrieval endpoint and expiry through an AT Protocol index
+or a distributed hash table. These are discovery hints. They confer no audit
+authority and need no change to the publisher's release record. Peers can keep
+private caches without announcing their inventories.
+
+### Surviving origin deletion
+
+Ordinary cache entries can be evicted. A pin exempts a verified object from
+routine eviction while local policy allows retention. Developers could pin
+lockfile dependencies, auditors could retain reviewed bytes, and community
+mirrors could proactively fetch selected releases before the first client read.
+Independent copies protect against loss of any one host. Discovery cannot
+recover bytes that no reachable provider kept.
+
+For example, if a registry deletes a release after two peers pin its source
+archive, a client with the release digest can still retrieve and verify that
+archive. Reproducing the OCI bundle also requires the original manifest bytes,
+configuration and all referenced layers. Preserve any required referrers and
+their blobs separately. Report which objects remain available. A source pin
+alone makes no promise about the recipe, provenance or complete bundle.
+
+An origin deletion, a package withdrawal and a local distribution block have
+different effects. Retaining bytes never grants permission to serve them or
+establishes that a client should install them.
 
 ## Optional content-addressed mirrors
 
